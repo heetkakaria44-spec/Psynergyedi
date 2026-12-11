@@ -42,7 +42,18 @@ class VoiceUnavailableError(RuntimeError):
 
 
 def get_whisper_model_name() -> str:
-    return os.getenv("WHISPER_MODEL", DEFAULT_WHISPER_MODEL).strip() or DEFAULT_WHISPER_MODEL
+    env_val = os.getenv("WHISPER_MODEL")
+    if env_val is not None and env_val.strip():
+        return env_val.strip()
+    try:
+        from app.core.config import get_settings
+
+        configured = (get_settings().whisper_model or "").strip()
+        if configured:
+            return configured
+    except Exception:  # noqa: BLE001
+        pass
+    return DEFAULT_WHISPER_MODEL
 
 
 def get_max_audio_upload_bytes() -> int:
@@ -54,6 +65,13 @@ def get_max_audio_upload_bytes() -> int:
             if parsed > 0:
                 mb = parsed
         except ValueError:
+            pass
+    else:
+        try:
+            from app.core.config import get_settings
+
+            mb = float(get_settings().max_audio_upload_mb)
+        except Exception:  # noqa: BLE001
             pass
     return int(mb * 1024 * 1024)
 

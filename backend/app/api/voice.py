@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -16,29 +17,9 @@ from app.ai.voice import (
     get_max_audio_upload_bytes,
     get_voice_service,
 )
-
-try:
-    from app.core.security import get_current_user
-except ImportError:  # pragma: no cover - active only before Heet merges app.core
-    def get_current_user() -> Any:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication service is not yet configured.",
-        )
-
-
-try:
-    from app.database.session import get_db
-except ImportError:  # pragma: no cover - active only before Heet merges app.database
-    def get_db() -> Any:
-        return None
-
-
-try:
-    from app.database.models import UserPreferences
-except ImportError:  # pragma: no cover - active only before Heet merges app.database
-    UserPreferences = None  # type: ignore[assignment]
-
+from app.core.consent import can_process_voice, get_user_consent
+from app.core.security import get_current_user
+from app.database.session import get_db
 
 router = APIRouter(
     prefix="/voice",
@@ -52,29 +33,32 @@ class VoiceTranscribeResponse(BaseModel):
 
 
 def _resolve_voice_consent(current_user: Any, db: Any) -> bool:
-    """Verify explicit user consent for voice processing without assuming opt-in."""
+    """Enforce canonical voice_processing_consent via shared consent helpers."""
     if isinstance(current_user, dict):
-        if "voice_processing_enabled" in current_user:
-            return bool(current_user["voice_processing_enabled"])
+        if "voice_processing_consent" in current_user:
+            return bool(current_user["voice_processing_consent"])
+        consent_block = current_user.get("consent")
+        if isinstance(consent_block, dict) and "voice_processing_consent" in consent_block:
+            return bool(consent_block["voice_processing_consent"])
         prefs = current_user.get("preferences")
-        if isinstance(prefs, dict) and "voice_processing_enabled" in prefs:
-            return bool(prefs["voice_processing_enabled"])
-        user_id = current_user.get("id")
+        if isinstance(prefs, dict) and "voice_processing_consent" in prefs:
+            return bool(prefs["voice_processing_consent"])
+        raw_user_id = current_user.get("id")
     else:
-        direct = getattr(current_user, "voice_processing_enabled", None)
+        direct = getattr(current_user, "voice_processing_consent", None)
         if direct is not None:
             return bool(direct)
         prefs = getattr(current_user, "preferences", None)
-        if prefs is not None and getattr(prefs, "voice_processing_enabled", None) is not None:
-            return bool(getattr(prefs, "voice_processing_enabled"))
-        user_id = getattr(current_user, "id", None)
+        if prefs is not None and getattr(prefs, "voice_processing_consent", None) is not None:
+            return bool(getattr(prefs, "voice_processing_consent"))
+        raw_user_id = getattr(current_user, "id", None)
 
-    if UserPreferences is not None and db is not None and user_id is not None:
+    if db is not None and raw_user_id is not None:
         try:
-            pref_row = db.query(UserPreferences).filter(UserPreferences.user_id == user_id).first()
-            if pref_row is not None and hasattr(pref_row, "voice_processing_enabled"):
-                return bool(pref_row.voice_processing_enabled)
-        except Exception:  # noqa: BLE001 - fall back conservatively
+            user_uuid = raw_user_id if isinstance(raw_user_id, uuid.UUID) else uuid.UUID(str(raw_user_id))
+            consent = get_user_consent(db, user_uuid)
+            return can_process_voice(consent)
+        except Exception:  # noqa: BLE001 - fail closed when consent cannot be verified
             return False
 
     return False
@@ -142,4 +126,3 @@ async def transcribe_voice(
         text=result["text"],
         language=result["language"],
     )
-

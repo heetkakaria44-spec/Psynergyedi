@@ -15,17 +15,22 @@ from app.ai.voice import (
 
 
 def _has_voice_consent(state: dict[str, Any]) -> bool:
-    prefs = state.get("current_preferences")
-    if isinstance(prefs, dict) and "voice_processing_enabled" in prefs:
-        return bool(prefs["voice_processing_enabled"])
+    """Enforce canonical voice_processing_consent (defaults strictly to False)."""
     user_ctx = state.get("user_context")
     if isinstance(user_ctx, dict):
-        if "voice_processing_enabled" in user_ctx:
-            return bool(user_ctx["voice_processing_enabled"])
+        consent = user_ctx.get("consent")
+        if isinstance(consent, dict) and "voice_processing_consent" in consent:
+            return bool(consent["voice_processing_consent"])
+        if "voice_processing_consent" in user_ctx:
+            return bool(user_ctx["voice_processing_consent"])
         nested = user_ctx.get("preferences")
-        if isinstance(nested, dict) and "voice_processing_enabled" in nested:
-            return bool(nested["voice_processing_enabled"])
-    # Default False unless explicitly permitted via user consent settings
+        if isinstance(nested, dict) and "voice_processing_consent" in nested:
+            return bool(nested["voice_processing_consent"])
+
+    prefs = state.get("current_preferences")
+    if isinstance(prefs, dict) and "voice_processing_consent" in prefs:
+        return bool(prefs["voice_processing_consent"])
+
     return False
 
 
@@ -114,4 +119,3 @@ async def voice_interaction_agent(
                     p.unlink()
                 except OSError:
                     pass
-
