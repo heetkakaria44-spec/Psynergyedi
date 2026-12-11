@@ -1,12 +1,9 @@
-"""Tests for private digital journal CRUD API endpoints."""
+"""Tests for private digital journal CRUD API endpoints using canonical models and JWT auth."""
 
 from fastapi.testclient import TestClient
 
 from app.database.models import User
-
-
-def _auth(user: User) -> dict[str, str]:
-    return {"Authorization": f"Bearer {user.id}"}
+from tests.interaction.conftest import auth_headers
 
 
 def test_journal_requires_authentication(client: TestClient) -> None:
@@ -15,7 +12,7 @@ def test_journal_requires_authentication(client: TestClient) -> None:
 
 
 def test_journal_crud_and_search(client: TestClient, users: dict[str, User]) -> None:
-    headers = _auth(users["a"])
+    headers = auth_headers(users["a"])
 
     created = client.post(
         "/api/v1/journal",
@@ -58,11 +55,11 @@ def test_journal_cross_user_access_prevented(client: TestClient, users: dict[str
     created = client.post(
         "/api/v1/journal",
         json={"title": "Private note", "content": "Only for user A"},
-        headers=_auth(users["a"]),
+        headers=auth_headers(users["a"]),
     )
     entry_id = created.json()["id"]
 
-    other_headers = _auth(users["b"])
+    other_headers = auth_headers(users["b"])
     assert client.get("/api/v1/journal", headers=other_headers).json() == []
     assert client.get(f"/api/v1/journal/{entry_id}", headers=other_headers).status_code == 404
     assert (

@@ -1,4 +1,4 @@
-"""Tests for mood tracking API endpoints and descriptive statistics."""
+"""Tests for mood tracking API endpoints using canonical models and JWT auth."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -6,10 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.database.models import MoodEntry, User
-
-
-def _auth(user: User) -> dict[str, str]:
-    return {"Authorization": f"Bearer {user.id}"}
+from tests.interaction.conftest import auth_headers
 
 
 def test_mood_requires_authentication(client: TestClient) -> None:
@@ -19,7 +16,7 @@ def test_mood_requires_authentication(client: TestClient) -> None:
 
 
 def test_valid_mood_submission_and_history(client: TestClient, users: dict[str, User]) -> None:
-    headers = _auth(users["a"])
+    headers = auth_headers(users["a"])
     res = client.post(
         "/api/v1/mood",
         json={
@@ -46,7 +43,7 @@ def test_valid_mood_submission_and_history(client: TestClient, users: dict[str, 
 
 
 def test_invalid_mood_validation(client: TestClient, users: dict[str, User]) -> None:
-    headers = _auth(users["a"])
+    headers = auth_headers(users["a"])
     assert client.post("/api/v1/mood", json={"score": 0, "emotion": "sad"}, headers=headers).status_code == 422
     assert client.post("/api/v1/mood", json={"score": 6, "emotion": "happy"}, headers=headers).status_code == 422
     assert (
@@ -80,7 +77,7 @@ def test_mood_summary_empty_and_missing_values(
     client: TestClient,
     users: dict[str, User],
 ) -> None:
-    headers = _auth(users["a"])
+    headers = auth_headers(users["a"])
     empty_res = client.get("/api/v1/mood/summary", headers=headers)
     assert empty_res.status_code == 200
     assert empty_res.json() == {
@@ -92,7 +89,6 @@ def test_mood_summary_empty_and_missing_values(
         "latest_entry": None,
     }
 
-    # Entry 1 has all fields; Entry 2 omits sleep_hours and stress_level.
     client.post(
         "/api/v1/mood",
         json={"score": 4, "emotion": "calm", "sleep_hours": 8, "stress_level": 2},
@@ -107,7 +103,6 @@ def test_mood_summary_empty_and_missing_values(
     summary = client.get("/api/v1/mood/summary", headers=headers).json()
     assert summary["total_entries"] == 2
     assert summary["average_mood"] == 3.0
-    # Missing observations must NOT be treated as 0.
     assert summary["average_stress"] == 2.0
     assert summary["average_sleep_hours"] == 8.0
     assert summary["emotion_counts"] == {"calm": 1, "stressed": 1}
@@ -142,7 +137,7 @@ def test_mood_date_filtering_and_user_isolation(
     db_session.commit()
 
     start_str = (now - timedelta(days=3)).date().isoformat()
-    res = client.get(f"/api/v1/mood?start_date={start_str}", headers=_auth(users["a"]))
+    res = client.get(f"/api/v1/mood?start_date={start_str}", headers=auth_headers(users["a"]))
     assert res.status_code == 200
     items = res.json()
     assert len(items) == 1
