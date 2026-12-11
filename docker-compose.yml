@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-psynergy_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-psynergy_db}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - psynergy_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -34,11 +34,16 @@ services:
       SECRET_KEY: ${SECRET_KEY:-dev-only-change-me-use-long-random-secret}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
-      LLM_MODEL: ${LLM_MODEL:-llama3.2}
+      LLM_MODEL: ${LLM_MODEL:-llama3.2:3b}
       LLM_BASE_URL: ${DOCKER_LLM_BASE_URL:-http://host.docker.internal:11434}
       LLM_API_KEY: ${LLM_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
       WHISPER_MODEL: ${WHISPER_MODEL:-base}
+      RAG_TOP_K: ${RAG_TOP_K:-5}
+      RAG_SIMILARITY_THRESHOLD: ${RAG_SIMILARITY_THRESHOLD:-0.25}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-60}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-45}
+      MAX_AUDIO_DURATION_SECONDS: ${MAX_AUDIO_DURATION_SECONDS:-120}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
     ports:
       - "8000:8000"
@@ -61,7 +66,7 @@ services:
     volumes:
       - psynergy_ollama:/root/.ollama
 
-  # Frontend service will be enabled during integration once Amulya's frontend/ branch is merged.
+  # Frontend runs locally via Vite (`cd frontend && npm run dev`) or built static bundle.
 
 volumes:
   psynergy_pgdata:

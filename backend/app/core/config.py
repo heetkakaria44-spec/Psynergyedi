@@ -66,11 +66,15 @@ class Settings(BaseSettings):
     llm_base_url: str = Field(default="")
     embedding_model: str = Field(default="sentence-transformers/all-MiniLM-L6-v2")
     whisper_model: str = Field(default="base")
+    rag_top_k: int = Field(default=5, ge=1, le=20)
+    rag_similarity_threshold: float = Field(default=0.25, ge=0.0, le=1.0)
 
     # Limits & Timeouts
-    ai_timeout_seconds: float = Field(default=20.0, gt=0.0)
+    llm_timeout_seconds: float = Field(default=60.0, gt=0.0)
+    ai_timeout_seconds: float = Field(default=45.0, gt=0.0)
     agent_timeout_seconds: float = Field(default=15.0, gt=0.0)
     max_audio_upload_mb: int = Field(default=10, ge=1, le=100)
+    max_audio_duration_seconds: float = Field(default=120.0, gt=0.0)
     max_chat_message_length: int = Field(default=4000, ge=100, le=20000)
 
     # CORS & Frontend

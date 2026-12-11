@@ -19,6 +19,7 @@ RUN pip install --upgrade pip && pip install -r /app/requirements.txt
 COPY alembic.ini /app/alembic.ini
 COPY alembic /app/alembic
 COPY app /app/app
+COPY resources /app/resources
 
 # Run as non-root user
 RUN useradd --create-home --shell /bin/bash psynergy && chown -R psynergy:psynergy /app
