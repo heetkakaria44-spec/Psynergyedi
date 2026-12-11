@@ -17,7 +17,18 @@ _LOAD_ERRORS: dict[str, str] = {}
 
 
 def get_embedding_model_name() -> str:
-    return os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL).strip() or DEFAULT_EMBEDDING_MODEL
+    env_val = os.getenv("EMBEDDING_MODEL")
+    if env_val is not None and env_val.strip():
+        return env_val.strip()
+    try:
+        from app.core.config import get_settings
+
+        configured = (get_settings().embedding_model or "").strip()
+        if configured:
+            return configured
+    except Exception:  # noqa: BLE001
+        pass
+    return DEFAULT_EMBEDDING_MODEL
 
 
 def _normalise_vector(vec: np.ndarray) -> np.ndarray:

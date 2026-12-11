@@ -115,9 +115,14 @@ def select_interventions(
     intent_clean = str(intent or "").strip().lower()
 
     max_duration = prefs.get("max_intervention_minutes")
+    raw_pref_cats = (
+        prefs.get("preferred_interventions")
+        or prefs.get("preferred_intervention_categories")
+        or []
+    )
     preferred_categories = {
         str(c).strip().lower()
-        for c in (prefs.get("preferred_intervention_categories") or [])
+        for c in raw_pref_cats
         if str(c).strip()
     }
     excluded_ids = {

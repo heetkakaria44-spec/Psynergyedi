@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from app.ai.prompts import (
@@ -38,30 +39,63 @@ def interpret_emotional_context(message: str) -> str:
     if len(matched_emotions) == 1:
         return matched_emotions[0]
     if len(matched_emotions) > 1:
-        # Prioritise explicit acute affective descriptors while avoiding over-precision
         for priority in ("overwhelm", "anxiety", "sadness", "stress", "loneliness", "frustration", "anger"):
             if priority in matched_emotions:
                 return priority
         return matched_emotions[0]
 
-    # Ambiguous or neutral statement
     if len(cleaned.split()) <= 3 or "?" in cleaned:
         return "unknown"
     return "neutral"
 
 
 def _extract_preferences(state: dict[str, Any]) -> dict[str, Any]:
+    """Merge canonical consent and preferences from user_context['consent'] and current_preferences."""
     prefs: dict[str, Any] = {}
     user_ctx = state.get("user_context")
     if isinstance(user_ctx, dict):
         prefs.update(user_ctx)
-        nested = user_ctx.get("preferences")
-        if isinstance(nested, dict):
-            prefs.update(nested)
+        nested_prefs = user_ctx.get("preferences")
+        if isinstance(nested_prefs, dict):
+            prefs.update(nested_prefs)
+        nested_consent = user_ctx.get("consent")
+        if isinstance(nested_consent, dict):
+            prefs.update(nested_consent)
     curr_prefs = state.get("current_preferences")
     if isinstance(curr_prefs, dict):
         prefs.update(curr_prefs)
     return prefs
+
+
+def _extract_consent_flags(state: dict[str, Any]) -> dict[str, bool]:
+    """Resolve canonical boolean consent flags defaulting optional permissions to False."""
+    user_ctx = state.get("user_context")
+    consent_block = (
+        user_ctx.get("consent")
+        if isinstance(user_ctx, dict) and isinstance(user_ctx.get("consent"), dict)
+        else {}
+    )
+    curr_prefs = (
+        state.get("current_preferences")
+        if isinstance(state.get("current_preferences"), dict)
+        else {}
+    )
+
+    def _flag(name: str) -> bool:
+        if name in consent_block:
+            return bool(consent_block[name])
+        if name in curr_prefs:
+            return bool(curr_prefs[name])
+        if isinstance(user_ctx, dict) and name in user_ctx:
+            return bool(user_ctx[name])
+        return False
+
+    return {
+        "external_ai_consent": _flag("external_ai_consent"),
+        "memory_enabled": _flag("memory_enabled"),
+        "journal_analysis_enabled": _flag("journal_analysis_enabled"),
+        "voice_processing_consent": _flag("voice_processing_consent"),
+    }
 
 
 def _build_response_sources(retrieved_docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -75,14 +109,18 @@ def _build_response_sources(retrieved_docs: list[dict[str, Any]]) -> list[dict[s
         if not title or key in seen:
             continue
         seen.add(key)
+        excerpt = str(doc.get("excerpt") or doc.get("chunk_text") or "").strip()[:320] or None
+        score = doc.get("score") if doc.get("score") is not None else doc.get("similarity")
         sources.append(
             {
                 "document_id": doc.get("document_id"),
                 "title": title,
                 "source": source,
-                "source_url": url,
+                "source_url": url or None,
                 "category": doc.get("category"),
-                "similarity": doc.get("similarity"),
+                "excerpt": excerpt,
+                "score": score,
+                "similarity": doc.get("similarity", score),
             }
         )
     return sources
@@ -145,14 +183,13 @@ async def emotional_support_agent(
         }
 
     preferences = _extract_preferences(state)
-    external_ai_consent = bool(preferences.get("external_ai_consent", False))
-    memory_enabled = bool(preferences.get("memory_enabled", True))
+    consent = _extract_consent_flags(state)
+    external_ai_consent = consent["external_ai_consent"]
+    memory_enabled = consent["memory_enabled"]
     history = state.get("conversation_history") if memory_enabled else []
+    preferences_for_prompt = {**preferences, "memory_enabled": memory_enabled}
 
-    request_ctx = state.get("request_context") if isinstance(state.get("request_context"), dict) else {}
-    db = request_ctx.get("db")
-
-    # Retrieve relevant wellness references when available
+    # Execute synchronous DB + embedding retrieval in a worker thread with its own scoped Session
     retrieved_docs: list[dict[str, Any]] = []
     retrieval_available = True
     if retrieval_fn is not None:
@@ -169,7 +206,7 @@ async def emotional_support_agent(
             retrieval_available = False
             errors.append(f"Retrieval error: {exc}")
     else:
-        outcome = retrieve_knowledge_with_status(message, db=db)
+        outcome = await asyncio.to_thread(retrieve_knowledge_with_status, message)
         retrieved_docs = list(outcome.get("results") or [])
         retrieval_available = bool(outcome.get("available", True))
         if outcome.get("error"):
@@ -187,14 +224,14 @@ async def emotional_support_agent(
         emotion=emotion,
         conversation_history=history if isinstance(history, list) else [],
         retrieved_documents=retrieved_docs,
-        user_preferences=preferences,
+        user_preferences=preferences_for_prompt,
         selected_interventions=intervention_info,
     )
 
     gen_result = await llm.generate(
         prompt_messages,
         temperature=0.45,
-        max_tokens=450,
+        max_tokens=280,
         external_ai_consent=external_ai_consent,
     )
 
@@ -243,4 +280,3 @@ async def emotional_support_agent(
     if errors:
         update["errors"] = errors
     return update
-

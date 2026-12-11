@@ -17,6 +17,9 @@ def _extract_preferences(state: dict[str, Any]) -> dict[str, Any]:
         nested = user_ctx.get("preferences")
         if isinstance(nested, dict):
             prefs.update(nested)
+        consent = user_ctx.get("consent")
+        if isinstance(consent, dict):
+            prefs.update(consent)
     curr_prefs = state.get("current_preferences")
     if isinstance(curr_prefs, dict):
         prefs.update(curr_prefs)

@@ -41,6 +41,22 @@ def _is_local_host(url: str) -> bool:
     return host in {"localhost", "127.0.0.1", "::1", "ollama", "host.docker.internal"}
 
 
+def _get_setting_str(env_name: str, attr_name: str, default: str = "") -> str:
+    env_val = os.getenv(env_name)
+    if env_val is not None:
+        return env_val.strip()
+    try:
+        from app.core.config import get_settings
+
+        settings = get_settings()
+        val = getattr(settings, attr_name, None)
+        if val is not None:
+            return str(val).strip()
+    except Exception:  # noqa: BLE001
+        pass
+    return default
+
+
 @dataclass(frozen=True)
 class LLMConfig:
     """Configuration for the generative AI provider."""
@@ -54,11 +70,13 @@ class LLMConfig:
 
     @classmethod
     def from_env(cls) -> "LLMConfig":
-        provider = os.getenv("LLM_PROVIDER", "ollama").strip().lower() or "ollama"
-        model = os.getenv("LLM_MODEL", "").strip()
-        api_key = os.getenv("LLM_API_KEY", "").strip()
-        base_url = os.getenv("LLM_BASE_URL", "").strip()
+        provider = _get_setting_str("LLM_PROVIDER", "llm_provider", "ollama").lower() or "ollama"
+        model = _get_setting_str("LLM_MODEL", "llm_model", "")
+        api_key = _get_setting_str("LLM_API_KEY", "llm_api_key", "")
+        base_url = _get_setting_str("LLM_BASE_URL", "llm_base_url", "")
         timeout_seconds = _parse_float_env("LLM_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS)
+        if os.getenv("LLM_TIMEOUT_SECONDS") is None:
+            timeout_seconds = _parse_float_env("AI_TIMEOUT_SECONDS", timeout_seconds)
 
         if not base_url:
             if provider == "ollama":

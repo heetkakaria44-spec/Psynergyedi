@@ -66,7 +66,11 @@ def assemble_grounded_context(
 ) -> dict[str, Any]:
     """Assemble bounded, privacy-aware context separated by data role."""
     prefs = user_preferences if isinstance(user_preferences, dict) else {}
-    memory_enabled = bool(prefs.get("memory_enabled", True))
+    consent = prefs.get("consent") if isinstance(prefs.get("consent"), dict) else {}
+    if "memory_enabled" in consent:
+        memory_enabled = bool(consent["memory_enabled"])
+    else:
+        memory_enabled = bool(prefs.get("memory_enabled", False))
 
     bounded_history: list[dict[str, str]] = []
     if memory_enabled and isinstance(conversation_history, list):
