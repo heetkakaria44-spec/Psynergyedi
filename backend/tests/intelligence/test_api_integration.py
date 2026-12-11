@@ -1,171 +1,124 @@
-"""Database and FastAPI integration tests using an isolated SQLite DB and mocked auth."""
+"""Database and FastAPI integration tests using Heet's actual ORM models and app.main."""
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
 import uuid
 
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import JSON, Boolean, Column, DateTime, Float, Integer, String, Uuid, create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.api import analytics as analytics_api
-from app.api import assessments as assessments_api
-from app.api import checkins as checkins_api
-from app.api import recommendations as recommendations_api
-
-TestBase = declarative_base()
-
-
-class TestUserPreference(TestBase):
-    __tablename__ = "user_preferences"
-    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id = Column(Uuid, nullable=False, index=True)
-    memory_enabled = Column(Boolean, default=True)
-    journal_analysis_consent = Column(Boolean, default=False)
-    preferred_categories = Column(JSON, default=list)
-    wellness_goals = Column(JSON, default=list)
-    checkin_enabled = Column(Boolean, default=True)
-    checkin_preferences = Column(JSON, default=dict)
-
-
-class TestMoodEntry(TestBase):
-    __tablename__ = "mood_entries"
-    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id = Column(Uuid, nullable=False, index=True)
-    score = Column(Integer, nullable=False)
-    emotion = Column(String, nullable=True)
-    stress_level = Column(Integer, nullable=True)
-    sleep_hours = Column(Float, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
-
-
-class TestJournalEntry(TestBase):
-    __tablename__ = "journal_entries"
-    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id = Column(Uuid, nullable=False, index=True)
-    emotion = Column(String, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
-
-
-class TestAssessmentResult(TestBase):
-    __tablename__ = "assessment_results"
-    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id = Column(Uuid, nullable=False, index=True)
-    assessment_type = Column(String, nullable=False)
-    answers = Column(JSON, nullable=False)
-    score = Column(Integer, nullable=False)
-    severity = Column(String, nullable=False)
-    interpretation = Column(String, nullable=False)
-    requires_support = Column(Boolean, default=False)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
-
-
-class TestBehaviouralInsight(TestBase):
-    __tablename__ = "behavioural_insights"
-    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id = Column(Uuid, nullable=False, index=True)
-    insight_type = Column(String, nullable=False)
-    title = Column(String, nullable=False)
-    description = Column(String, nullable=False)
-    supporting_data = Column(JSON, default=dict)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
-
-
-class TestInterventionRecord(TestBase):
-    __tablename__ = "intervention_records"
-    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id = Column(Uuid, nullable=False, index=True)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
-
-
-class TestRecommendation(TestBase):
-    __tablename__ = "recommendations"
-    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id = Column(Uuid, nullable=False, index=True)
-    title = Column(String, nullable=False)
-    description = Column(String, nullable=False)
-    category = Column(String, nullable=False)
-    duration_minutes = Column(Integer, nullable=False)
-    reason = Column(String, nullable=False)
-    helpful = Column(Boolean, nullable=True)
-    feedback_notes = Column(String, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
-
-
-class TestCheckIn(TestBase):
-    __tablename__ = "checkins"
-    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id = Column(Uuid, nullable=False, index=True)
-    mood_score = Column(Integer, nullable=False)
-    stress_level = Column(Integer, nullable=False)
-    notes = Column(String, nullable=True)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+from app.core.security import get_current_user, hash_password
+from app.database.base import Base
+from app.database.models import (
+    BehaviouralInsight,
+    MoodEntry,
+    User,
+    UserPreference,
+)
+from app.database.session import get_db
+from app.main import app
 
 
 @pytest.fixture()
-def api_env(monkeypatch):
+def api_env():
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    TestBase.metadata.create_all(bind=engine)
-    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-    # Wire test ORM models into API modules before Heet's models are merged
-    monkeypatch.setattr(assessments_api, "AssessmentResult", TestAssessmentResult)
-    monkeypatch.setattr(analytics_api, "MoodEntry", TestMoodEntry)
-    monkeypatch.setattr(analytics_api, "AssessmentResult", TestAssessmentResult)
-    monkeypatch.setattr(analytics_api, "JournalEntry", TestJournalEntry)
-    monkeypatch.setattr(analytics_api, "BehaviouralInsight", TestBehaviouralInsight)
-    monkeypatch.setattr(analytics_api, "InterventionRecord", TestInterventionRecord)
-    monkeypatch.setattr(analytics_api, "UserPreference", TestUserPreference)
-    monkeypatch.setattr(recommendations_api, "MoodEntry", TestMoodEntry)
-    monkeypatch.setattr(recommendations_api, "Recommendation", TestRecommendation)
-    monkeypatch.setattr(recommendations_api, "UserPreference", TestUserPreference)
-    monkeypatch.setattr(checkins_api, "CheckIn", TestCheckIn)
-    monkeypatch.setattr(checkins_api, "UserPreference", TestUserPreference)
+    @event.listens_for(engine, "connect")
+    def _enable_sqlite_fks(dbapi_conn, _conn_record):
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
-    active_user = {"id": uuid.uuid4()}
+    Base.metadata.create_all(bind=engine)
+    TestingSession = sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        expire_on_commit=False,
+        bind=engine,
+    )
+
+    user_a_id = uuid.uuid4()
+    user_b_id = uuid.uuid4()
+    pw_hash = hash_password("StrongPass123!")
+
+    db = TestingSession()
+    user_a = User(id=user_a_id, name="User A", email="usera@example.com", password_hash=pw_hash)
+    user_b = User(id=user_b_id, name="User B", email="userb@example.com", password_hash=pw_hash)
+    db.add_all([user_a, user_b])
+    db.add(
+        UserPreference(
+            user_id=user_a_id,
+            memory_enabled=True,
+            journal_analysis_enabled=False,
+            checkin_enabled=True,
+            preferred_interventions=["breathing"],
+            wellness_goals=["stress"],
+        )
+    )
+    db.commit()
+    db.expunge_all()
+    db.close()
+
+    active_user_holder: dict[str, User | dict | None] = {"user": user_a}
 
     def override_get_db():
-        db = TestingSession()
+        session = TestingSession()
         try:
-            yield db
+            yield session
         finally:
-            db.close()
+            session.close()
 
     def override_get_current_user():
-        return active_user
+        return active_user_holder["user"]
 
-    app = FastAPI()
-    app.include_router(assessments_api.router, prefix="/api/v1")
-    app.include_router(analytics_api.router, prefix="/api/v1")
-    app.include_router(recommendations_api.router, prefix="/api/v1")
-    app.include_router(checkins_api.router, prefix="/api/v1")
-
-    for mod in (assessments_api, analytics_api, recommendations_api, checkins_api):
-        app.dependency_overrides[mod.get_db] = override_get_db
-        app.dependency_overrides[mod.get_current_user] = override_get_current_user
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = override_get_current_user
 
     client = TestClient(app)
-    return client, TestingSession, active_user
+    try:
+        yield client, TestingSession, active_user_holder, user_a, user_b
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+
+
+def test_all_twelve_intelligence_routes_registered_in_openapi(api_env):
+    client, _, _, _, _ = api_env
+    openapi = client.get("/openapi.json").json()
+    paths = openapi["paths"]
+
+    expected_paths = [
+        "/api/v1/assessments",
+        "/api/v1/assessments/history",
+        "/api/v1/assessments/{assessment_type}",
+        "/api/v1/assessments/{assessment_type}/submit",
+        "/api/v1/analytics/mood",
+        "/api/v1/analytics/behaviour",
+        "/api/v1/analytics/weekly-summary",
+        "/api/v1/recommendations",
+        "/api/v1/recommendations/{recommendation_id}/feedback",
+        "/api/v1/checkins",
+        "/api/v1/checkins/preferences",
+    ]
+    for path in expected_paths:
+        assert path in paths, f"Missing OpenAPI route: {path}"
 
 
 def test_assessment_api_lifecycle_and_isolation(api_env):
-    client, _, active_user = api_env
-    user_a = active_user["id"]
-    user_b = uuid.uuid4()
+    client, _, active_user_holder, user_a, user_b = api_env
 
-    # List & get definition
     assert client.get("/api/v1/assessments").status_code == 200
     assert client.get("/api/v1/assessments/phq9").status_code == 200
 
-    # Invalid submission (boolean & wrong count)
+    # Boolean rejected with 422
     bad_resp = client.post("/api/v1/assessments/phq9/submit", json={"answers": [True] + [0] * 8})
     assert bad_resp.status_code == 422
 
@@ -181,30 +134,28 @@ def test_assessment_api_lifecycle_and_isolation(api_env):
 
     # User A sees 1 history item; User B sees 0
     assert len(client.get("/api/v1/assessments/history").json()["history"]) == 1
-    active_user["id"] = user_b
+    active_user_holder["user"] = user_b
     assert len(client.get("/api/v1/assessments/history").json()["history"]) == 0
 
     # Unauthenticated (missing id) returns 401
-    active_user["id"] = None
+    active_user_holder["user"] = {"id": None}
     assert client.get("/api/v1/assessments/history").status_code == 401
-    active_user["id"] = user_a
+    active_user_holder["user"] = user_a
 
 
 def test_analytics_api_empty_and_populated(api_env):
-    client, SessionLocal, active_user = api_env
+    client, SessionLocal, _, user_a, _ = api_env
 
-    # Empty history
     empty_mood = client.get("/api/v1/analytics/mood")
     assert empty_mood.status_code == 200
     assert empty_mood.json()["dates"] == []
 
-    # Populate 3 mood entries with high stress
     db = SessionLocal()
-    for i in range(3):
+    for _ in range(3):
         db.add(
-            TestMoodEntry(
+            MoodEntry(
                 id=uuid.uuid4(),
-                user_id=active_user["id"],
+                user_id=user_a.id,
                 score=2,
                 emotion="stressed",
                 stress_level=5,
@@ -222,7 +173,7 @@ def test_analytics_api_empty_and_populated(api_env):
     # Refreshing should not duplicate BehaviouralInsight rows
     client.get("/api/v1/analytics/behaviour")
     db = SessionLocal()
-    insight_count = db.query(TestBehaviouralInsight).filter_by(user_id=active_user["id"]).count()
+    insight_count = db.query(BehaviouralInsight).filter_by(user_id=user_a.id).count()
     db.close()
     assert insight_count == len(beh.json()["patterns"])
 
@@ -232,18 +183,17 @@ def test_analytics_api_empty_and_populated(api_env):
 
 
 def test_recommendations_and_cross_user_feedback_prevention(api_env):
-    client, _, active_user = api_env
-    user_a = active_user["id"]
-    user_b = uuid.uuid4()
+    client, _, active_user_holder, user_a, user_b = api_env
 
     resp = client.get("/api/v1/recommendations")
     assert resp.status_code == 200
     recs = resp.json()["recommendations"]
     assert len(recs) == 3
+    assert "intervention_id" in recs[0]
     rec_id = recs[0]["id"]
 
     # Cross-user feedback must return 403
-    active_user["id"] = user_b
+    active_user_holder["user"] = user_b
     forbidden = client.post(
         f"/api/v1/recommendations/{rec_id}/feedback",
         json={"helpful": True, "notes": "Not mine"},
@@ -251,7 +201,7 @@ def test_recommendations_and_cross_user_feedback_prevention(api_env):
     assert forbidden.status_code == 403
 
     # Owner feedback succeeds
-    active_user["id"] = user_a
+    active_user_holder["user"] = user_a
     ok = client.post(
         f"/api/v1/recommendations/{rec_id}/feedback",
         json={"helpful": True, "notes": "Very calming"},
@@ -267,7 +217,7 @@ def test_recommendations_and_cross_user_feedback_prevention(api_env):
 
 
 def test_checkins_api_lifecycle(api_env):
-    client, _, _ = api_env
+    client, _, _, _, _ = api_env
 
     create_resp = client.post(
         "/api/v1/checkins",

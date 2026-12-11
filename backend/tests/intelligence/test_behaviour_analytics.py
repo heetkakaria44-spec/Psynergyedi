@@ -104,7 +104,7 @@ def test_journal_consent_enforcement_and_agent():
         {
             "mood_history": _make_entries([2, 2, 2], stresses=[4, 4, 4]),
             "journal_history": journals,
-            "current_preferences": {"journal_analysis_consent": False},
+            "current_preferences": {"journal_analysis_enabled": False},
         }
     )
     ba = no_consent["agent_results"]["behavioural_analysis"]
@@ -115,7 +115,7 @@ def test_journal_consent_enforcement_and_agent():
         {
             "mood_history": _make_entries([2, 2, 2], stresses=[4, 4, 4]),
             "journal_history": journals,
-            "current_preferences": {"journal_analysis_consent": True},
+            "user_context": {"consent": {"journal_analysis_enabled": True}},
         }
     )
     assert any(

@@ -71,3 +71,47 @@ def test_disabled_memory_and_safety_override():
 
 def test_empty_catalogue():
     assert rank_recommendations(candidates=[]) == []
+
+
+def test_missing_consent_defaults_memory_to_false():
+    res = personalisation_agent(
+        {
+            "emotion": "stressed",
+            "mood_history": [{"score": 1, "stress_level": 5}],
+            "current_preferences": {"preferred_interventions": ["breathing"]},
+            "user_context": {"consent": {}},
+        }
+    )
+    meta = res["agent_results"]["personalisation"]
+    assert "recent_mood_history" not in meta["context_used"]
+    assert "explicit_preferences" in meta["context_used"]
+
+
+def test_consumes_intervention_agent_selection_and_registry_discovery():
+    res = personalisation_agent(
+        {
+            "emotion": "anxious",
+            "agent_results": {
+                "intervention": {
+                    "selected_interventions": [
+                        {
+                            "id": "grounding-54321",
+                            "title": "5-4-3-2-1 Sensory Grounding",
+                            "description": "Grounding exercise",
+                            "category": "grounding",
+                            "duration_minutes": 5,
+                        }
+                    ]
+                }
+            },
+        }
+    )
+    assert len(res["recommendations"]) == 1
+    assert res["recommendations"][0]["intervention_id"] == "grounding-54321"
+    assert "intervention_agent_selection" in res["agent_results"]["personalisation"]["context_used"]
+
+    from app.orchestration.registry import AgentRegistry
+
+    status_map = AgentRegistry().get_status()
+    for agent_id in ("assessment", "behavioural_analysis", "risk_detection", "personalisation"):
+        assert status_map[agent_id]["available"] is True
