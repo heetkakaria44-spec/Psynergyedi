@@ -1,7 +1,7 @@
 """Database-backed mood tracking service functions."""
 
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 from uuid import UUID, uuid4
 
@@ -28,6 +28,17 @@ def _to_mood_response(entry: MoodEntry) -> MoodResponse:
 def create_mood_entry(db: Session, user_id: UUID, payload: MoodCreate) -> MoodResponse:
     """Persist a validated mood entry for the authenticated user."""
     now_utc = datetime.now(timezone.utc)
+    latest_ts = (
+        db.query(MoodEntry.created_at)
+        .filter(MoodEntry.user_id == user_id)
+        .order_by(MoodEntry.created_at.desc())
+        .limit(1)
+        .scalar()
+    )
+    if latest_ts is not None:
+        latest_norm = ensure_utc_iso(latest_ts)
+        if latest_norm is not None and latest_norm >= now_utc:
+            now_utc = latest_norm + timedelta(microseconds=1)
     entry = MoodEntry(
         id=uuid4(),
         user_id=user_id,

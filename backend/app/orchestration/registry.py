@@ -75,19 +75,34 @@ CANONICAL_AGENT_SPECS: dict[str, AgentSpec] = {
 class AgentRegistry:
     """Lazy-loading, timeout-enforcing registry for all seven specialised agents."""
 
+    _MODEL_HEAVY_AGENTS: frozenset[str] = frozenset(
+        {"emotional_support", "intervention", "voice_interaction"}
+    )
+
     def __init__(
         self,
         overrides: dict[str, AgentCallable] | None = None,
         timeout_seconds: float | None = None,
+        ai_timeout_seconds: float | None = None,
+        isolated: bool = False,
     ) -> None:
         self._overrides: dict[str, AgentCallable] = {}
+        self._isolated = isolated
         if overrides:
             for agent_id, fn in overrides.items():
                 self.register_override(agent_id, fn)
+        settings = get_settings()
         self._timeout_seconds = (
-            timeout_seconds
-            if timeout_seconds is not None
-            else get_settings().agent_timeout_seconds
+            timeout_seconds if timeout_seconds is not None else settings.agent_timeout_seconds
+        )
+        self._ai_timeout_seconds = (
+            ai_timeout_seconds
+            if ai_timeout_seconds is not None
+            else (
+                timeout_seconds
+                if timeout_seconds is not None
+                else settings.ai_timeout_seconds
+            )
         )
 
     def register_override(self, agent_id: str, fn: AgentCallable) -> None:
@@ -103,6 +118,9 @@ class AgentRegistry:
 
         if agent_id in self._overrides:
             return self._overrides[agent_id], True, None
+
+        if self._isolated:
+            return None, False, f"Agent '{agent_id}' is disabled in isolated registry"
 
         spec = CANONICAL_AGENT_SPECS[agent_id]
         try:
@@ -152,13 +170,19 @@ class AgentRegistry:
                 None,
             )
 
+        effective_timeout = (
+            self._ai_timeout_seconds
+            if agent_id in self._MODEL_HEAVY_AGENTS
+            else self._timeout_seconds
+        )
+
         try:
             if inspect.iscoroutinefunction(fn):
                 coro = fn(state)
             else:
                 coro = asyncio.to_thread(fn, state)
 
-            raw_result = await asyncio.wait_for(coro, timeout=self._timeout_seconds)
+            raw_result = await asyncio.wait_for(coro, timeout=effective_timeout)
             if raw_result is None:
                 raw_result = {}
             if not isinstance(raw_result, dict):

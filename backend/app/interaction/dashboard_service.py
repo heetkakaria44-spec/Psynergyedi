@@ -12,6 +12,7 @@ from app.database.models import (
     BehaviouralInsight,
     CheckIn,
     JournalEntry,
+    MoodEntry,
     Recommendation,
     User,
     UserPreference,
@@ -26,25 +27,110 @@ def _serialize_datetime(value: Optional[datetime]) -> Optional[str]:
     return normalized.isoformat() if normalized else None
 
 
-def _try_get_external_insights(db: Session, user_id: UUID) -> Optional[list[dict[str, Any]]]:
-    """Reuse Vedant's intelligence analytics service if available in the integrated build."""
+def _try_get_external_insights(
+    db: Session,
+    user_id: UUID,
+    *,
+    journal_consent: bool = False,
+) -> Optional[list[dict[str, Any]]]:
+    """Reuse Vedant's behavioural analysis engine when available in the integrated build."""
     try:
-        from app.intelligence import behavioural_analysis  # type: ignore
+        from app.intelligence.behaviour import generate_behavioural_analysis
     except ImportError:
         return None
 
-    for fn_name in ("get_weekly_insights", "get_behavioural_insights", "get_weekly_summary"):
-        fn = getattr(behavioural_analysis, fn_name, None)
-        if callable(fn):
-            try:
-                result = fn(db=db, user_id=user_id)
-                if isinstance(result, list):
-                    return result
-                if isinstance(result, dict) and isinstance(result.get("insights"), list):
-                    return result["insights"]
-            except Exception:
-                return None
-    return None
+    try:
+        mood_rows = (
+            db.query(MoodEntry)
+            .filter(MoodEntry.user_id == user_id)
+            .order_by(MoodEntry.created_at.asc())
+            .limit(60)
+            .all()
+        )
+        if not mood_rows:
+            return []
+
+        mood_history = [
+            {
+                "score": r.score,
+                "emotion": r.emotion,
+                "stress_level": r.stress_level,
+                "sleep_hours": r.sleep_hours,
+                "created_at": r.created_at,
+            }
+            for r in mood_rows
+        ]
+        assessment_rows = (
+            db.query(AssessmentResult)
+            .filter(AssessmentResult.user_id == user_id)
+            .order_by(AssessmentResult.created_at.asc())
+            .limit(10)
+            .all()
+        )
+        assessment_history = [
+            {
+                "assessment_type": a.assessment_type,
+                "score": a.score,
+                "severity": a.severity,
+                "requires_support": a.requires_support,
+                "created_at": a.created_at,
+            }
+            for a in assessment_rows
+        ]
+        journal_history: list[dict[str, Any]] = []
+        if journal_consent:
+            journal_rows = (
+                db.query(JournalEntry)
+                .filter(JournalEntry.user_id == user_id)
+                .order_by(JournalEntry.created_at.asc())
+                .limit(20)
+                .all()
+            )
+            journal_history = [
+                {"emotion": j.emotion, "created_at": j.created_at} for j in journal_rows
+            ]
+
+        analysis = generate_behavioural_analysis(
+            mood_history=mood_history,
+            assessment_history=assessment_history,
+            journal_history=journal_history,
+            journal_consent=journal_consent,
+        )
+        patterns = analysis.get("patterns") or []
+        results: list[dict[str, Any]] = []
+        for idx, p in enumerate(patterns[:5]):
+            if not isinstance(p, dict):
+                continue
+            desc = str(p.get("description") or "")
+            results.append(
+                {
+                    "id": f"live-insight-{idx}",
+                    "insight_type": str(p.get("type") or "pattern"),
+                    "category": str(p.get("type") or "pattern"),
+                    "title": str(p.get("title") or "Behavioural Pattern"),
+                    "description": desc,
+                    "summary": desc,
+                    "supporting_data": p.get("supporting_data") or {},
+                    "created_at": None,
+                }
+            )
+        if not results and analysis.get("insights"):
+            for idx, text in enumerate(analysis["insights"][:3]):
+                results.append(
+                    {
+                        "id": f"live-summary-{idx}",
+                        "insight_type": "summary",
+                        "category": "summary",
+                        "title": "Weekly Wellness Observation",
+                        "description": str(text),
+                        "summary": str(text),
+                        "supporting_data": {},
+                        "created_at": None,
+                    }
+                )
+        return results
+    except Exception:
+        return None
 
 
 def _normalise_insight(row: BehaviouralInsight) -> dict[str, Any]:
@@ -74,17 +160,20 @@ def get_dashboard_data(db: Session, current_user: User) -> DashboardResponse:
     mood_summary = get_mood_summary(db=db, user_id=user_id)
     mood_history = list_mood_entries(db=db, user_id=user_id, order="asc", limit=30)
 
-    # Weekly insights: prefer Vedant's analytics service if present, else read stored records.
-    weekly_insights = _try_get_external_insights(db, user_id)
-    if weekly_insights is None:
-        insight_rows = (
-            db.query(BehaviouralInsight)
-            .filter(BehaviouralInsight.user_id == user_id)
-            .order_by(BehaviouralInsight.created_at.desc())
-            .limit(5)
-            .all()
-        )
+    # Weekly insights: use persisted BehaviouralInsight rows first, else compute live via Vedant's engine.
+    insight_rows = (
+        db.query(BehaviouralInsight)
+        .filter(BehaviouralInsight.user_id == user_id)
+        .order_by(BehaviouralInsight.created_at.desc())
+        .limit(5)
+        .all()
+    )
+    if insight_rows:
         weekly_insights = [_normalise_insight(row) for row in insight_rows]
+    else:
+        weekly_insights = _try_get_external_insights(
+            db, user_id, journal_consent=consent.journal_analysis_enabled
+        ) or []
 
     journal_rows = (
         db.query(JournalEntry)

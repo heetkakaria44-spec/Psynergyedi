@@ -254,22 +254,83 @@ def build_graph_nodes(registry: AgentRegistry) -> dict[str, Any]:
     async def response_assembly_node(state: AgentState) -> dict[str, Any]:
         req_ctx = dict(state.get("request_context") or {})
         agent_results = state.get("agent_results") or {}
+        recommendations = list(state.get("recommendations") or [])
         existing_final = (state.get("final_response") or "").strip()
+
+        for model_agent in ("emotional_support", "intervention"):
+            agent_meta = agent_results.get(model_agent)
+            if isinstance(agent_meta, dict) and agent_meta.get("fallback_used"):
+                req_ctx["fallback_used"] = True
 
         parts: list[str] = []
         if existing_final:
             parts.append(existing_final)
-        else:
-            for agent_key in ("emotional_support", "intervention", "behavioural_analysis", "assessment"):
+
+        intervention_res = agent_results.get("intervention")
+        if isinstance(intervention_res, dict):
+            adapted_intro = intervention_res.get("adapted_intro")
+            selected_items = intervention_res.get("selected_interventions") or []
+            if isinstance(adapted_intro, str) and adapted_intro.strip() and adapted_intro.strip() not in parts:
+                parts.append(adapted_intro.strip())
+            elif not existing_final and isinstance(selected_items, list) and selected_items:
+                top_item = selected_items[0]
+                if isinstance(top_item, dict):
+                    title = str(top_item.get("title") or "Guided Wellness Activity")
+                    desc = str(top_item.get("description") or "").strip()
+                    steps = [str(s).strip() for s in (top_item.get("steps") or []) if str(s).strip()]
+                    lines = [f"Here is a self-guided exercise you can try: **{title}**."]
+                    if desc:
+                        lines.append(desc)
+                    if steps:
+                        lines.append("Steps:\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(steps[:5], start=1)))
+                    parts.append("\n\n".join(lines))
+
+            if isinstance(selected_items, list) and not recommendations:
+                for item in selected_items:
+                    if not isinstance(item, dict) or not item.get("title"):
+                        continue
+                    recommendations.append(
+                        {
+                            "id": str(item.get("id") or ""),
+                            "intervention_id": str(item.get("id") or ""),
+                            "title": str(item.get("title")),
+                            "description": str(item.get("description") or ""),
+                            "category": str(item.get("category") or "wellness"),
+                            "duration_minutes": item.get("duration_minutes"),
+                            "reason": str(
+                                intervention_res.get("reason")
+                                or "Selected from the PSYNERGY wellness library."
+                            ),
+                        }
+                    )
+
+        if not existing_final:
+            for agent_key in ("emotional_support", "behavioural_analysis", "assessment"):
                 res = agent_results.get(agent_key)
                 if isinstance(res, dict):
-                    candidate = res.get("response") or res.get("summary") or res.get("message")
-                    if isinstance(candidate, str) and candidate.strip():
+                    candidate = (
+                        res.get("response")
+                        or res.get("summary")
+                        or res.get("interpretation")
+                        or res.get("message")
+                    )
+                    if isinstance(candidate, str) and candidate.strip() and candidate.strip() not in parts:
                         parts.append(candidate.strip())
+                    elif agent_key == "assessment" and isinstance(res.get("questionnaire"), dict):
+                        q = res["questionnaire"]
+                        parts.append(
+                            f"You can complete the **{q.get('title', 'screening questionnaire')}** "
+                            f"({q.get('question_count', '')} items) on the Assessments page to receive a "
+                            "non-diagnostic wellness overview."
+                        )
 
         if parts:
             assembled = "\n\n".join(parts)
-            return {"final_response": assembled, "request_context": req_ctx}
+            return {
+                "final_response": assembled,
+                "recommendations": recommendations,
+                "request_context": req_ctx,
+            }
 
         # Honest deterministic limited-support fallback when no generative/domain agent produced text
         req_ctx["fallback_used"] = True
@@ -282,7 +343,11 @@ def build_graph_nodes(registry: AgentRegistry) -> dict[str, Any]:
             "or take a PHQ-9 / GAD-7 wellness check-in. If you need immediate human support, please reach out to "
             "a trusted person or qualified professional."
         )
-        return {"final_response": fallback_message, "request_context": req_ctx}
+        return {
+            "final_response": fallback_message,
+            "recommendations": recommendations,
+            "request_context": req_ctx,
+        }
 
     async def final_safety_validation_node(state: AgentState) -> dict[str, Any]:
         raw_response = state.get("final_response") or ""

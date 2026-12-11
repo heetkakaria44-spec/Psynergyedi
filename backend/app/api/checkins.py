@@ -22,8 +22,8 @@ router = APIRouter(
 
 
 class CheckInCreateRequest(BaseModel):
-    mood_score: int = Field(..., ge=1, le=5)
-    stress_level: int = Field(..., ge=1, le=5)
+    mood_score: int | None = Field(default=None, ge=1, le=5)
+    stress_level: int | None = Field(default=None, ge=1, le=5)
     notes: str | None = Field(default=None, max_length=1000)
 
 
