@@ -207,8 +207,10 @@ def test_live_postgresql_and_pgvector_migrations() -> None:
             # Deleting user cascades personal records but preserves knowledge records
             session.delete(u)
             session.commit()
-            assert session.query(UserPreference).count() == 0
-            assert session.query(KnowledgeDocument).count() == 1
-            assert session.query(KnowledgeEmbedding).count() == 1
+            assert session.query(UserPreference).filter_by(user_id=u.id).count() == 0
+            assert session.query(KnowledgeDocument).filter_by(id=doc.id).count() == 1
+            assert session.query(KnowledgeEmbedding).filter_by(document_id=doc.id).count() == 1
+            session.delete(doc)
+            session.commit()
     finally:
         engine.dispose()

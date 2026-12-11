@@ -45,7 +45,8 @@ def _build_test_service(captured_states: list[AgentState] | None = None) -> Orch
         overrides={
             "risk_detection": risk_ok,
             "emotional_support": emotional_ok,
-        }
+        },
+        isolated=True,
     )
     return OrchestrationService(registry=registry)
 

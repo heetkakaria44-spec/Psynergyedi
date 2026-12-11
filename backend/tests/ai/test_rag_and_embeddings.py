@@ -316,7 +316,9 @@ def test_live_postgresql_rag_ingestion_and_retrieval() -> None:
     """Real PostgreSQL + pgvector ingestion, idempotency, and cosine retrieval test."""
     import os
 
-    from sqlalchemy import create_engine, text
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine, inspect, text
     from sqlalchemy.orm import sessionmaker
 
     from app.ai.retrieval import retrieve_relevant_knowledge
@@ -332,6 +334,12 @@ def test_live_postgresql_rag_ingestion_and_retrieval() -> None:
         pytest.skip(f"Embedding model unavailable: {status['error']}")
 
     engine = create_engine(pg_url, future=True)
+    if not inspect(engine).has_table("knowledge_documents"):
+        backend_root = Path(__file__).resolve().parents[2]
+        alembic_cfg = Config(str(backend_root / "alembic.ini"))
+        alembic_cfg.set_main_option("script_location", str(backend_root / "alembic"))
+        alembic_cfg.set_main_option("sqlalchemy.url", pg_url)
+        command.upgrade(alembic_cfg, "head")
     Session = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
     try:
         with Session() as db:

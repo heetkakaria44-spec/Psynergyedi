@@ -81,7 +81,8 @@ async def test_standard_emotional_support_and_personalisation_routing() -> None:
             "emotional_support": emotional_support,
             "personalisation": personalisation,
             "assessment": assessment,
-        }
+        },
+        isolated=True,
     )
     graph = build_orchestration_graph(registry)
 
@@ -126,7 +127,8 @@ async def test_intent_routes_assessment_intervention_and_behavioural_selectively
             "intervention": intervention,
             "behavioural_analysis": behavioural,
             "emotional_support": emotional,
-        }
+        },
+        isolated=True,
     )
     graph = build_orchestration_graph(registry)
 
@@ -173,7 +175,8 @@ async def test_safety_routing_priority_and_override() -> None:
         overrides={
             "risk_detection": urgent_risk,
             "emotional_support": emotional_support,
-        }
+        },
+        isolated=True,
     )
     graph = build_orchestration_graph(registry)
 
@@ -209,7 +212,7 @@ async def test_clarification_route_and_failed_risk_agent_conservative_fallback()
         }
 
     graph_clarify = build_orchestration_graph(
-        AgentRegistry(overrides={"risk_detection": moderate_clarify})
+        AgentRegistry(overrides={"risk_detection": moderate_clarify}, isolated=True)
     )
     clarify_res = await graph_clarify.ainvoke({"message": "Everything feels pointless today."})
     assert clarify_res["risk_level"] == "moderate"
@@ -220,7 +223,7 @@ async def test_clarification_route_and_failed_risk_agent_conservative_fallback()
         raise RuntimeError("Simulated safety failure")
 
     graph_broken = build_orchestration_graph(
-        AgentRegistry(overrides={"risk_detection": broken_risk})
+        AgentRegistry(overrides={"risk_detection": broken_risk}, isolated=True)
     )
     broken_res = await graph_broken.ainvoke({"message": "Hello"})
     assert broken_res["risk_level"] == "unknown"
@@ -229,8 +232,8 @@ async def test_clarification_route_and_failed_risk_agent_conservative_fallback()
     assert "temporarily unavailable" in broken_res["final_response"].lower()
     assert len(broken_res["errors"]) >= 1
 
-    # Missing risk agent (empty registry before Vedant merges) must also conservatively route
-    graph_missing = build_orchestration_graph(AgentRegistry(overrides={}))
+    # Missing risk agent in an isolated registry must also conservatively route
+    graph_missing = build_orchestration_graph(AgentRegistry(overrides={}, isolated=True))
     missing_res = await graph_missing.ainvoke({"message": "Hello"})
     assert missing_res["risk_level"] == "unknown"
     assert missing_res["requires_support"] is True
@@ -249,6 +252,7 @@ async def test_agent_timeout_and_final_safety_validation_blocks_clinical_claims(
             "emotional_support": slow_emotional,
         },
         timeout_seconds=0.05,
+        isolated=True,
     )
     graph_timeout = build_orchestration_graph(registry_timeout)
     timeout_res = await graph_timeout.ainvoke({"message": "I am stressed"})
@@ -271,7 +275,8 @@ async def test_agent_timeout_and_final_safety_validation_blocks_clinical_claims(
             overrides={
                 "risk_detection": _low_risk_agent,
                 "emotional_support": bad_claim_agent,
-            }
+            },
+            isolated=True,
         )
     )
     safe_res = await graph_unsafe_output.ainvoke({"message": "I feel down"})
