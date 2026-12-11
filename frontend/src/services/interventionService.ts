@@ -7,33 +7,62 @@ import type {
 } from '../types';
 
 export const interventionService = {
-  listInterventions(signal?: AbortSignal): Promise<Intervention[]> {
-    return apiRequest<Intervention[]>('/interventions', { signal });
+  async listInterventions(signal?: AbortSignal): Promise<Intervention[]> {
+    const data = await apiRequest<Intervention[] | { interventions?: Intervention[] }>(
+      '/interventions',
+      { signal },
+    );
+    if (Array.isArray(data)) {
+      return data;
+    }
+    return Array.isArray(data?.interventions) ? data.interventions : [];
   },
 
-  completeIntervention(id: string): Promise<{ detail?: string; status?: string }> {
-    return apiRequest(`/interventions/${id}/complete`, { method: 'POST' });
+  completeIntervention(
+    id: string,
+    feedback?: string,
+  ): Promise<{ detail?: string; status?: string; record_id?: string }> {
+    return apiRequest(`/interventions/${id}/complete`, {
+      method: 'POST',
+      body: feedback ? { feedback } : undefined,
+    });
   },
 
-  listRecommendations(signal?: AbortSignal): Promise<Recommendation[]> {
-    return apiRequest<Recommendation[]>('/recommendations', { signal });
+  async listRecommendations(signal?: AbortSignal): Promise<Recommendation[]> {
+    const data = await apiRequest<Recommendation[] | { recommendations?: Recommendation[] }>(
+      '/recommendations',
+      { signal },
+    );
+    if (Array.isArray(data)) {
+      return data;
+    }
+    return Array.isArray(data?.recommendations) ? data.recommendations : [];
   },
 
   submitRecommendationFeedback(
     id: string,
     payload: RecommendationFeedbackPayload,
-  ): Promise<{ detail?: string }> {
+  ): Promise<{ detail?: string; helpful?: boolean }> {
     return apiRequest(`/recommendations/${id}/feedback`, {
       method: 'POST',
       body: payload,
     });
   },
 
-  listCheckins(signal?: AbortSignal): Promise<CheckIn[]> {
-    return apiRequest<CheckIn[]>('/checkins', { signal });
+  async listCheckins(signal?: AbortSignal): Promise<CheckIn[]> {
+    const data = await apiRequest<CheckIn[] | { checkins?: CheckIn[] }>('/checkins', { signal });
+    if (Array.isArray(data)) {
+      return data;
+    }
+    return Array.isArray(data?.checkins) ? data.checkins : [];
   },
 
-  createCheckin(payload: { notes?: string; mood_score?: number; goal_progress?: string }): Promise<CheckIn> {
+  createCheckin(payload: {
+    notes?: string;
+    mood_score?: number;
+    stress_level?: number;
+    goal_progress?: string;
+  }): Promise<CheckIn> {
     return apiRequest<CheckIn>('/checkins', {
       method: 'POST',
       body: payload,
