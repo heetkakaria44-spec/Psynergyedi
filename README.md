@@ -2,100 +2,121 @@
 
 Multi-Agent Psychological Support and Wellness Platform (Academic Prototype).
 
-> **Integration Status**: Core backend, database schema, Alembic migrations, authentication, consent enforcement, and central LangGraph orchestration are implemented on `feat/heet-core`. Teammate modules (`frontend/`, `app.ai`, `app.intelligence`, `app.interaction`) are awaiting controlled integration from their respective feature branches.
+> **Academic & Non-Clinical Disclaimer**: PSYNERGY AI is a multi-agent wellness support prototype developed for academic demonstration. It is **not** a clinical diagnostic tool, does **not** prescribe medication, does **not** provide clinically validated risk predictions, and does **not** contact emergency services on your behalf.
 
-## 1. Seven-Agent Architecture
+## 1. Integrated Architecture
 
-All conversational turns execute through a single central LangGraph `StateGraph` (`app.orchestration.graph.build_orchestration_graph`):
+The four team implementations are integrated on branch `integration/psynergy` into one unified FastAPI + LangGraph + PostgreSQL (`pgvector`) + React platform. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for system diagrams and [docs/FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md) for integrated test evidence and host release steps.
 
-1. **Risk Detection Agent** (`app.intelligence.agents.risk_detection_agent` — Vedant): Screens every turn first and routes `high`, `urgent`, `unknown`, or failed safety checks to priority safety support before routine processing.
-2. **Emotional Support Agent** (`app.ai.agents.emotional_support_agent` — Atharva): Empathetic, context-aware conversational support with RAG retrieval.
-3. **Assessment Agent** (`app.intelligence.agents.assessment_agent` — Vedant): PHQ-9 and GAD-7 non-diagnostic screening questionnaires.
-4. **Behavioural Analysis Agent** (`app.intelligence.agents.behavioural_analysis_agent` — Vedant): Historical mood, sleep, stress, and journal pattern insights.
-5. **Voice Interaction Agent** (`app.ai.agents.voice_interaction_agent` — Atharva): Speech-to-text transcription routed into the same central chat pipeline.
-6. **Therapy & Intervention Agent** (`app.ai.agents.intervention_agent` — Atharva): CBT-inspired reflection, breathing, grounding, and mindfulness exercises.
-7. **Personalisation Agent** (`app.intelligence.agents.personalisation_agent` — Vedant): Adapts wellness recommendations and check-ins based on consented preferences and feedback.
+All conversational turns execute through one central LangGraph `StateGraph` (`app.orchestration.graph.build_orchestration_graph`):
 
-## 2. Team Roles & Branches
+1. **Risk Detection Agent** (`app.intelligence.agents.risk_detection_agent` — Vedant): Screens every turn first and overrides standard processing on `high`, `urgent`, `unknown`, or failed safety checks to serve crisis helpline guidance (`988` / `findahelpline.com`).
+2. **Emotional Support Agent** (`app.ai.agents.emotional_support_agent` — Atharva): Context-aware empathetic responses grounded in consented history and `pgvector` RAG retrieval.
+3. **Therapy & Intervention Agent** (`app.ai.agents.intervention_agent` — Atharva): Non-clinical CBT-inspired reflection, guided breathing, grounding (`5-4-3-2-1`), mindfulness, and stress management exercises.
+4. **Voice Interaction Agent** (`app.ai.agents.voice_interaction_agent` — Atharva): Consent-gated `Faster-Whisper` speech-to-text transcription routed into the same central orchestration pipeline.
+5. **Assessment Agent** (`app.intelligence.agents.assessment_agent` — Vedant): Non-diagnostic PHQ-9 and GAD-7 screening scoring, item-level support flagging, and history tracking.
+6. **Behavioural Analysis Agent** (`app.intelligence.agents.behavioural_analysis_agent` — Vedant): Historical mood, stress, sleep, and journal trend insights.
+7. **Personalisation Agent** (`app.intelligence.agents.personalisation_agent` — Vedant): Preference- and feedback-weighted wellness recommendations and check-in adaptation.
 
-| Member | Branch | Ownership |
+## 2. Team Roles & Contributions
+
+| Member | Feature Branch | Integrated Scope |
 | --- | --- | --- |
-| Heet Kakaria | `feat/heet-core` | Core FastAPI backend, PostgreSQL + pgvector models, Alembic migrations, Auth/Users/Chat APIs, LangGraph orchestration, Docker & integration |
-| Amulya | `feat/amulya-fullstack` | React + TypeScript frontend (`frontend/`), `app.interaction`, Mood/Journal/Dashboard APIs |
-| Atharva | `feat/atharva-ai` | `app.ai` (LLM provider abstraction, RAG, Emotional Support, Intervention, Voice agents), Voice/Interventions APIs, `backend/resources/` |
-| Vedant | `feat/vedant-intelligence` | `app.intelligence` (Assessment, Behavioural Analysis, Risk Detection, Personalisation agents), Assessments/Analytics/Recommendations/Check-ins APIs |
+| Heet Kakaria | `feat/heet-core` | Core FastAPI backend, PostgreSQL + `pgvector` schema (13 tables), Alembic migrations, JWT/Argon2 auth, consent boundaries, LangGraph orchestration, Docker & integration |
+| Amulya | `feat/amulya-fullstack` | 12-route React + TypeScript + Vite + Tailwind + Recharts frontend (`frontend/`), `app.interaction`, Mood/Journal/Dashboard APIs |
+| Atharva | `feat/atharva-ai` | `app.ai` LLM abstraction, RAG ingestion/retrieval, Faster-Whisper STT, `backend/resources/` corpus, Emotional Support/Intervention/Voice agents, Voice & Interventions APIs |
+| Vedant | `feat/vedant-intelligence` | `app.intelligence` PHQ-9/GAD-7 scoring, behavioural analytics, risk detection, personalisation agents, Assessments/Analytics/Recommendations/Check-ins APIs |
 
 ## 3. Technology Stack
 
-- **Backend**: Python 3.11+, FastAPI, Pydantic v2, Pydantic Settings, SQLAlchemy 2.0, Alembic, PyJWT, Argon2 (`pwdlib[argon2]`), LangGraph, HTTPX
-- **Database**: PostgreSQL 16 + `pgvector` (384-dimensional embeddings for `sentence-transformers/all-MiniLM-L6-v2`)
-- **Frontend (pending branch merge)**: React, TypeScript, Vite, Tailwind CSS, React Router, Recharts, Lucide React
-- **Infrastructure & Testing**: Docker, Docker Compose, Pytest
+- **Frontend**: React, TypeScript, Vite, Tailwind CSS, React Router, Recharts, Lucide React, Vitest
+- **Backend**: Python 3.11.9, FastAPI, Pydantic v2, Pydantic Settings, SQLAlchemy 2.0, Alembic, PyJWT, `pwdlib[argon2]`, LangGraph, HTTPX, Pytest
+- **Database**: PostgreSQL 16 + `pgvector` (`384`-dimensional cosine embeddings)
+- **AI & Voice**: Ollama (`llama3.2:3b`), `sentence-transformers/all-MiniLM-L6-v2`, `faster-whisper` (`base`), NumPy, Pandas, Scikit-learn, PyAV
 
 ## 4. Environment Configuration
 
-Copy `.env.example` to `.env` and fill in environment values before running locally or with Docker:
+Copy `.env.example` to `.env` and set local development credentials (`DATABASE_URL`, `SECRET_KEY`, `POSTGRES_*`, `LLM_MODEL=llama3.2:3b`):
 
-```bash
-cp .env.example .env
+```powershell
+Copy-Item .env.example .env
 ```
 
-Never commit `.env`, real `SECRET_KEY` values, database credentials, or LLM API keys.
+Never commit `.env`, database credentials, JWT secrets, API keys, or virtual environments.
 
-## 5. Local Backend Setup
+> **HuggingFace Local Cache Notes**: If downloading `all-MiniLM-L6-v2` stalls on XET transport in restricted environments, run with `$env:HF_HUB_DISABLE_XET = "1"`. Once cached locally, set `$env:HF_HUB_OFFLINE = "1"` for near-instant local model loading.
 
-```bash
-cd backend
-python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
+## 5. Running Locally (Windows Quick Start & Manual Steps)
+
+Review [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) for the full demonstration walkthrough.
+
+### Quick Start (Windows PowerShell)
+
+```powershell
+.\scripts\start-local.ps1
 ```
 
-Run Alembic database migrations (requires PostgreSQL with `pgvector` configured in `DATABASE_URL`):
+### Manual Step-by-Step
 
-```bash
-cd backend
-alembic upgrade head
-```
+1. **Start PostgreSQL (`pgvector/pgvector:pg16`)**:
+   ```powershell
+   docker compose up -d postgres
+   ```
+2. **Pull Ollama Model (host terminal)**:
+   ```powershell
+   ollama pull llama3.2:3b
+   ollama list
+   ```
+3. **Run Migrations & Knowledge Ingestion**:
+   ```powershell
+   cd backend
+   .\.venv311\Scripts\python.exe -m alembic upgrade head
+   .\.venv311\Scripts\python.exe -m app.ai.ingestion
+   ```
+4. **Start Backend & Frontend**:
+   ```powershell
+   .\backend\.venv311\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+   cd frontend; npm run dev -- --host 127.0.0.1
+   ```
 
-Start the FastAPI development server:
-
-```bash
-cd backend
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-- **Backend URL**: `http://localhost:8000`
+- **Frontend**: `http://localhost:5173`
+- **Backend API**: `http://localhost:8000`
 - **Swagger / OpenAPI Docs**: `http://localhost:8000/docs`
 - **Health Checks**: `GET /health` and `GET /api/v1/health`
 
-## 6. Docker Compose Setup
+## 6. Docker Compose Backend Rebuild (Host Terminal)
 
-Start PostgreSQL (`pgvector/pgvector:pg16`) and the FastAPI backend:
-
-```bash
-docker compose up --build
+```powershell
+docker compose build backend
+docker compose up -d
 ```
 
-Optionally start the local Ollama container alongside the stack:
+## 7. Running Verification Suites
 
-```bash
-docker compose --profile llm up --build
+### Backend (Python 3.11)
+
+```powershell
+# All suites (set TEST_DATABASE_URL to run live PostgreSQL/pgvector tests)
+.\backend\.venv311\Scripts\python.exe -m pytest backend\tests -v
 ```
 
-## 7. Running Tests
+Latest verified run on `integration/psynergy` (`TEST_DATABASE_URL` set, `HF_HUB_OFFLINE=1`): **122 passed, 0 failed, 1 skipped** (`test_live_ollama_and_e2e_rag_generation` skipped pending host `ollama pull llama3.2:3b`).
 
-Execute the core backend integration and orchestration test suite:
+### Frontend (`frontend/`)
 
-```bash
-python -m pytest backend/tests/integration -v
+```powershell
+cd frontend
+npm ci
+npm run lint
+npm run test
+npm run build
 ```
 
-To run PostgreSQL + `pgvector` live database tests, set `TEST_DATABASE_URL` to a running PostgreSQL instance with `pgvector` installed. When `TEST_DATABASE_URL` is unset, live PostgreSQL tests are explicitly skipped while SQLite-backed unit/API/Alembic tests execute against isolated in-memory/temporary databases.
+Latest verified run: `tsc --noEmit` passed, `vitest run` passed (`3` files, `11` tests), `vite build` passed.
 
-## 8. Privacy, Safety & Academic Disclaimer
+## 8. Privacy & Consent Guarantees
 
-- Optional permissions (`memory_enabled`, `journal_analysis_enabled`, `external_ai_consent`, `voice_processing_consent`, `checkin_enabled`) default to `false` and are enforced at backend service boundaries.
-- Deleting a user account (`DELETE /api/v1/users/me`) cascades deletion to personal records while preserving shared `knowledge_documents` and `knowledge_embeddings`.
-- **Disclaimer**: PSYNERGY AI is an academic wellness support prototype, not a clinically validated mental healthcare product. It does not diagnose mental illnesses, prescribe medication, claim clinically validated risk predictions, or replace qualified human care.
+- All optional permissions (`memory_enabled`, `journal_analysis_enabled`, `external_ai_consent`, `voice_processing_consent`, `checkin_enabled`) default to `false`.
+- Voice transcription (`POST /api/v1/voice/transcribe`) enforces `voice_processing_consent` (`403` when disabled).
+- Disabling `memory_enabled` skips conversation persistence (`persisted: false`).
+- Deleting an account (`DELETE /api/v1/users/me`) cascades deletion across personal tables while preserving shared `knowledge_documents` and `knowledge_embeddings`.
