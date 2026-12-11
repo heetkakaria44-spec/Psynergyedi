@@ -154,9 +154,61 @@ def test_live_postgresql_and_pgvector_migrations() -> None:
             ).scalar_one_or_none()
             assert ext == "vector"
 
+            vec_type = conn.execute(
+                text(
+                    "SELECT format_type(a.atttypid, a.atttypmod) "
+                    "FROM pg_attribute a JOIN pg_class c ON a.attrelid = c.oid "
+                    "WHERE c.relname = 'knowledge_embeddings' AND a.attname = 'embedding'"
+                )
+            ).scalar_one()
+            assert vec_type == "vector(384)"
+
         Session = sessionmaker(bind=engine)
         with Session() as session:
-            pref_count = session.query(UserPreference).count()
-            assert pref_count >= 0
+            u = User(
+                name="PG Smoke User",
+                email="pgsmoke@example.com",
+                password_hash="argon2_placeholder",
+            )
+            pref = UserPreference(user=u)
+            doc = KnowledgeDocument(
+                external_id="pg-kb-001",
+                title="PG Vector Check",
+                source="PSYNERGY Test",
+                category="grounding",
+                content="Box breathing",
+                document_metadata={"verified": True},
+            )
+            session.add_all([u, pref, doc])
+            session.flush()
+            session.add(
+                KnowledgeEmbedding(
+                    document_id=doc.id,
+                    chunk_text="Box breathing",
+                    embedding=[0.01] * 384,
+                    chunk_index=0,
+                    embedding_metadata={"dim": 384},
+                )
+            )
+            session.commit()
+
+            # Unique email constraint check
+            session.add(
+                User(
+                    name="Dup",
+                    email="pgsmoke@example.com",
+                    password_hash="argon2_placeholder",
+                )
+            )
+            with pytest.raises(IntegrityError):
+                session.commit()
+            session.rollback()
+
+            # Deleting user cascades personal records but preserves knowledge records
+            session.delete(u)
+            session.commit()
+            assert session.query(UserPreference).count() == 0
+            assert session.query(KnowledgeDocument).count() == 1
+            assert session.query(KnowledgeEmbedding).count() == 1
     finally:
         engine.dispose()

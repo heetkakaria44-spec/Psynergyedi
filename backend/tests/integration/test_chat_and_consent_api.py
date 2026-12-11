@@ -142,7 +142,7 @@ def test_chat_persistence_consent_and_session_isolation(client, db_session) -> N
     assert client.get(f"/api/v1/chat/sessions/{session_id}", headers=headers_a).status_code == 404
 
 
-def test_chat_validation_and_health_status(client) -> None:
+def test_chat_validation_and_health_status(client, monkeypatch) -> None:
     headers, _ = _register_and_auth(client, "val@example.com", "Validator")
 
     # Empty / whitespace message rejected with 422
@@ -169,7 +169,11 @@ def test_chat_validation_and_health_status(client) -> None:
         == 404
     )
 
-    # Health check reports database_connected=False -> 503 unhealthy when no live DB configured
+    # Health check reports database_connected=False -> 503 unhealthy when DB is unavailable
+    monkeypatch.setattr(
+        "app.main.check_database_connection",
+        lambda: (False, "Database connection unavailable"),
+    )
     health_res = client.get("/health")
     assert health_res.status_code == 503
     health_body = health_res.json()
@@ -181,3 +185,10 @@ def test_chat_validation_and_health_status(client) -> None:
 
     api_health_res = client.get("/api/v1/health")
     assert api_health_res.status_code == 503
+
+    # Health check reports database_connected=True -> 200 (degraded while teammate routers pending)
+    monkeypatch.setattr("app.main.check_database_connection", lambda: (True, None))
+    ok_res = client.get("/api/v1/health")
+    assert ok_res.status_code == 200
+    assert ok_res.json()["database_connected"] is True
+    assert ok_res.json()["status"] in {"healthy", "degraded"}
