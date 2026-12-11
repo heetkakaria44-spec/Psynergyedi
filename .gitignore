@@ -1,0 +1,52 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Local databases & temporary files
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Temporary audio uploads / voice artifacts
+*.wav
+*.mp3
+*.ogg
+*.webm
+*.m4a
+tmp_audio/
+
+# Model caches & downloaded weights
+models/
+.cache/
+hf_cache/
+whisper_cache/
+sentence_transformers_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDE & OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
