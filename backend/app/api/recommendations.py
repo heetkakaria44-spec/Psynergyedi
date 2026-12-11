@@ -10,26 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.security import get_current_user
+from app.database.models import MoodEntry, Recommendation, UserPreference
+from app.database.session import get_db
 from app.intelligence.personalisation import build_personalisation_result
-
-try:
-    from app.database.session import get_db
-except ImportError:  # pragma: no cover - fallback before core integration
-    def get_db():
-        raise RuntimeError("Database session dependency is not configured.")
-
-try:
-    from app.core.security import get_current_user
-except ImportError:  # pragma: no cover - fallback before core integration
-    def get_current_user():
-        raise RuntimeError("Authentication dependency is not configured.")
-
-try:
-    from app.database.models import MoodEntry, Recommendation, UserPreference
-except ImportError:  # pragma: no cover - fallback before core integration
-    MoodEntry = None  # type: ignore[assignment,misc]
-    Recommendation = None  # type: ignore[assignment,misc]
-    UserPreference = None  # type: ignore[assignment,misc]
 
 router = APIRouter(
     prefix="/recommendations",
@@ -63,18 +47,22 @@ def get_recommendations(
             detail="Recommendation persistence model is not available.",
         )
 
-    preferences: dict[str, Any] = {}
+    preferences: dict[str, Any] = {
+        "memory_enabled": False,
+        "preferred_interventions": [],
+        "wellness_goals": [],
+    }
     if UserPreference is not None:
         pref = db.query(UserPreference).filter(UserPreference.user_id == user_id).first()
         if pref is not None:
             preferences = {
-                "memory_enabled": getattr(pref, "memory_enabled", True),
-                "preferred_categories": getattr(pref, "preferred_categories", []) or [],
-                "wellness_goals": getattr(pref, "wellness_goals", []) or [],
+                "memory_enabled": bool(getattr(pref, "memory_enabled", False)),
+                "preferred_interventions": list(getattr(pref, "preferred_interventions", []) or []),
+                "wellness_goals": list(getattr(pref, "wellness_goals", []) or []),
             }
 
     mood_history: list[dict[str, Any]] = []
-    if preferences.get("memory_enabled", True) and MoodEntry is not None:
+    if preferences.get("memory_enabled", False) and MoodEntry is not None:
         latest_mood = (
             db.query(MoodEntry)
             .filter(MoodEntry.user_id == user_id)
@@ -137,6 +125,7 @@ def get_recommendations(
             rec_obj = Recommendation(
                 id=uuid.uuid4(),
                 user_id=user_id,
+                intervention_id=item.get("intervention_id") or item.get("id"),
                 title=item["title"],
                 description=item["description"],
                 category=item["category"],
@@ -152,6 +141,7 @@ def get_recommendations(
         persisted.append(
             {
                 "id": str(rec_obj.id),
+                "intervention_id": rec_obj.intervention_id,
                 "title": rec_obj.title,
                 "description": rec_obj.description,
                 "category": rec_obj.category,
@@ -190,7 +180,7 @@ def submit_recommendation_feedback(
         rec_uuid = uuid.UUID(recommendation_id)
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Invalid recommendation identifier.",
         ) from exc
 

@@ -10,29 +10,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.security import get_current_user
+from app.database.models import AssessmentResult
+from app.database.session import get_db
 from app.intelligence.assessments import (
     AssessmentValidationError,
     get_assessment_definition,
     list_assessments,
     score_assessment,
 )
-
-try:
-    from app.database.session import get_db
-except ImportError:  # pragma: no cover - fallback before core integration
-    def get_db():
-        raise RuntimeError("Database session dependency is not configured.")
-
-try:
-    from app.core.security import get_current_user
-except ImportError:  # pragma: no cover - fallback before core integration
-    def get_current_user():
-        raise RuntimeError("Authentication dependency is not configured.")
-
-try:
-    from app.database.models import AssessmentResult
-except ImportError:  # pragma: no cover - fallback before core integration
-    AssessmentResult = None  # type: ignore[assignment,misc]
 
 router = APIRouter(
     prefix="/assessments",
@@ -129,7 +115,7 @@ def submit_assessment(
         result = score_assessment(assessment_type, payload.answers)
     except AssessmentValidationError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
 

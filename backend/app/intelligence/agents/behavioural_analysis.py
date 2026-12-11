@@ -19,10 +19,17 @@ def behavioural_analysis_agent(state: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(user_context, dict):
         user_context = {}
 
+    consent = user_context.get("consent") or {}
+    if not isinstance(consent, dict):
+        consent = {}
+
     journal_consent = bool(
-        preferences.get(
-            "journal_analysis_consent",
-            user_context.get("journal_analysis_consent", False),
+        consent.get(
+            "journal_analysis_enabled",
+            preferences.get(
+                "journal_analysis_enabled",
+                preferences.get("journal_analysis_consent", False),
+            ),
         )
     )
 

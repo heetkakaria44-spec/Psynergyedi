@@ -10,25 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.security import get_current_user
+from app.database.models import CheckIn, UserPreference
+from app.database.session import get_db
 from app.intelligence.checkins import VALID_FREQUENCIES, compute_next_checkin_suggestion
-
-try:
-    from app.database.session import get_db
-except ImportError:  # pragma: no cover - fallback before core integration
-    def get_db():
-        raise RuntimeError("Database session dependency is not configured.")
-
-try:
-    from app.core.security import get_current_user
-except ImportError:  # pragma: no cover - fallback before core integration
-    def get_current_user():
-        raise RuntimeError("Authentication dependency is not configured.")
-
-try:
-    from app.database.models import CheckIn, UserPreference
-except ImportError:  # pragma: no cover - fallback before core integration
-    CheckIn = None  # type: ignore[assignment,misc]
-    UserPreference = None  # type: ignore[assignment,misc]
 
 router = APIRouter(
     prefix="/checkins",
@@ -75,12 +60,12 @@ def get_checkins(
         .all()
     )
 
-    enabled = True
+    enabled = False
     frequency = "daily"
     if UserPreference is not None:
         pref = db.query(UserPreference).filter(UserPreference.user_id == user_id).first()
         if pref is not None:
-            enabled = bool(getattr(pref, "checkin_enabled", True))
+            enabled = bool(getattr(pref, "checkin_enabled", False))
             prefs_dict = getattr(pref, "checkin_preferences", None) or {}
             if isinstance(prefs_dict, dict):
                 frequency = str(prefs_dict.get("frequency", "daily"))
@@ -157,7 +142,7 @@ def update_checkin_preferences(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
     if payload.frequency not in VALID_FREQUENCIES:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid frequency '{payload.frequency}'. Valid options: {', '.join(VALID_FREQUENCIES)}.",
         )
     if UserPreference is None:

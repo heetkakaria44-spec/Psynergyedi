@@ -9,39 +9,20 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.security import get_current_user
+from app.database.models import (
+    AssessmentResult,
+    BehaviouralInsight,
+    InterventionRecord,
+    JournalEntry,
+    MoodEntry,
+    UserPreference,
+)
+from app.database.session import get_db
 from app.intelligence.behaviour import (
     generate_behavioural_analysis,
     generate_weekly_summary,
 )
-
-try:
-    from app.database.session import get_db
-except ImportError:  # pragma: no cover - fallback before core integration
-    def get_db():
-        raise RuntimeError("Database session dependency is not configured.")
-
-try:
-    from app.core.security import get_current_user
-except ImportError:  # pragma: no cover - fallback before core integration
-    def get_current_user():
-        raise RuntimeError("Authentication dependency is not configured.")
-
-try:
-    from app.database.models import (
-        AssessmentResult,
-        BehaviouralInsight,
-        InterventionRecord,
-        JournalEntry,
-        MoodEntry,
-        UserPreference,
-    )
-except ImportError:  # pragma: no cover - fallback before core integration
-    AssessmentResult = None  # type: ignore[assignment,misc]
-    BehaviouralInsight = None  # type: ignore[assignment,misc]
-    InterventionRecord = None  # type: ignore[assignment,misc]
-    JournalEntry = None  # type: ignore[assignment,misc]
-    MoodEntry = None  # type: ignore[assignment,misc]
-    UserPreference = None  # type: ignore[assignment,misc]
 
 router = APIRouter(
     prefix="/analytics",
@@ -66,7 +47,7 @@ def _parse_iso_dt(value: str | None) -> datetime | None:
         return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Invalid ISO-8601 date: '{value}'.",
         ) from exc
 
@@ -118,7 +99,7 @@ def _load_user_wellness_data(db: Session, user_id: Any) -> dict[str, Any]:
             .first()
         )
         if pref is not None:
-            journal_consent = bool(getattr(pref, "journal_analysis_consent", False))
+            journal_consent = bool(getattr(pref, "journal_analysis_enabled", False))
 
     journal_history: list[dict[str, Any]] = []
     if journal_consent and JournalEntry is not None:
