@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.consent import ConsentSnapshot, get_user_preference
 from app.database.models import (
     AssessmentResult,
     BehaviouralInsight,
@@ -46,17 +47,29 @@ def _try_get_external_insights(db: Session, user_id: UUID) -> Optional[list[dict
     return None
 
 
+def _normalise_insight(row: BehaviouralInsight) -> dict[str, Any]:
+    """Map canonical BehaviouralInsight ORM fields into frontend-compatible insight payload."""
+    description = row.description or ""
+    return {
+        "id": str(row.id),
+        "insight_type": row.insight_type,
+        "category": row.insight_type,
+        "title": row.title,
+        "description": description,
+        "summary": description,
+        "supporting_data": row.supporting_data if isinstance(row.supporting_data, dict) else {},
+        "created_at": _serialize_datetime(row.created_at),
+    }
+
+
 def get_dashboard_data(db: Session, current_user: User) -> DashboardResponse:
     """Aggregate authenticated user's mood, journal, assessment, insight, and check-in data."""
     user_id = current_user.id
 
-    prefs: Optional[UserPreference] = (
-        db.query(UserPreference).filter(UserPreference.user_id == user_id).first()
-    )
-    preferred_name = getattr(prefs, "preferred_name", None) if prefs else None
-    display_name = preferred_name or getattr(current_user, "name", "User")
-    journal_analysis_enabled = bool(getattr(prefs, "journal_analysis_enabled", False)) if prefs else False
-    checkin_enabled = bool(getattr(prefs, "checkin_enabled", True)) if prefs else True
+    prefs: Optional[UserPreference] = get_user_preference(db, user_id)
+    consent = ConsentSnapshot.from_preference(prefs)
+    preferred_name = prefs.preferred_name if prefs else None
+    display_name = preferred_name or current_user.name
 
     mood_summary = get_mood_summary(db=db, user_id=user_id)
     mood_history = list_mood_entries(db=db, user_id=user_id, order="asc", limit=30)
@@ -71,16 +84,7 @@ def get_dashboard_data(db: Session, current_user: User) -> DashboardResponse:
             .limit(5)
             .all()
         )
-        weekly_insights = [
-            {
-                "id": str(row.id),
-                "category": getattr(row, "category", None) or getattr(row, "insight_type", "general"),
-                "title": getattr(row, "title", None) or "Weekly insight",
-                "summary": getattr(row, "summary", None) or getattr(row, "description", ""),
-                "created_at": _serialize_datetime(getattr(row, "created_at", None)),
-            }
-            for row in insight_rows
-        ]
+        weekly_insights = [_normalise_insight(row) for row in insight_rows]
 
     journal_rows = (
         db.query(JournalEntry)
@@ -96,7 +100,7 @@ def get_dashboard_data(db: Session, current_user: User) -> DashboardResponse:
             "emotion": entry.emotion,
             "preview": entry.content[:140] + ("..." if len(entry.content) > 140 else ""),
             "created_at": _serialize_datetime(entry.created_at),
-            "updated_at": _serialize_datetime(getattr(entry, "updated_at", None)),
+            "updated_at": _serialize_datetime(entry.updated_at),
         }
         for entry in journal_rows
     ]
@@ -111,11 +115,12 @@ def get_dashboard_data(db: Session, current_user: User) -> DashboardResponse:
     recent_assessments = [
         {
             "id": str(item.id),
-            "assessment_type": getattr(item, "assessment_type", ""),
-            "score": getattr(item, "score", 0),
-            "severity": getattr(item, "severity", ""),
-            "requires_support": bool(getattr(item, "requires_support", False)),
-            "created_at": _serialize_datetime(getattr(item, "created_at", None)),
+            "assessment_type": item.assessment_type,
+            "score": item.score,
+            "severity": item.severity,
+            "interpretation": item.interpretation,
+            "requires_support": bool(item.requires_support),
+            "created_at": _serialize_datetime(item.created_at),
         }
         for item in assessment_rows
     ]
@@ -130,12 +135,14 @@ def get_dashboard_data(db: Session, current_user: User) -> DashboardResponse:
     recommendations = [
         {
             "id": str(rec.id),
-            "title": getattr(rec, "title", ""),
-            "description": getattr(rec, "description", ""),
-            "category": getattr(rec, "category", "general"),
-            "duration_minutes": getattr(rec, "duration_minutes", 5),
-            "reason": getattr(rec, "reason", None) or "Tailored to your wellness context",
-            "helpful": getattr(rec, "helpful", None),
+            "intervention_id": rec.intervention_id,
+            "title": rec.title,
+            "description": rec.description,
+            "category": rec.category,
+            "duration_minutes": rec.duration_minutes,
+            "reason": rec.reason,
+            "helpful": rec.helpful,
+            "created_at": _serialize_datetime(rec.created_at),
         }
         for rec in recommendation_rows
     ]
@@ -147,15 +154,16 @@ def get_dashboard_data(db: Session, current_user: User) -> DashboardResponse:
         .first()
     )
     today_utc = datetime.now(timezone.utc).date()
-    latest_checkin_dt = ensure_utc_iso(getattr(latest_checkin, "created_at", None)) if latest_checkin else None
+    latest_checkin_dt = ensure_utc_iso(latest_checkin.created_at) if latest_checkin else None
     completed_today = bool(latest_checkin_dt and latest_checkin_dt.date() == today_utc)
 
     checkin_status = {
-        "enabled": checkin_enabled,
+        "enabled": consent.checkin_enabled,
         "completed_today": completed_today,
         "last_checkin_at": _serialize_datetime(latest_checkin_dt),
-        "journal_analysis_enabled": journal_analysis_enabled,
-        "onboarding_completed": bool(getattr(prefs, "onboarding_completed", False)) if prefs else False,
+        "journal_analysis_enabled": consent.journal_analysis_enabled,
+        "memory_enabled": consent.memory_enabled,
+        "onboarding_completed": bool(prefs.onboarding_completed) if prefs else False,
     }
 
     return DashboardResponse(
