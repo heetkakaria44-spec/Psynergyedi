@@ -98,26 +98,37 @@ async def test_voice_interaction_agent_consent_and_transcription() -> None:
     wav_bytes = build_synthetic_wav_bytes(duration_seconds=0.4)
     service = VoiceTranscriptionService(model_instance=FakeWhisperModel("Feeling anxious about tomorrow"))
 
-    # Without consent
+    # Without consent (canonical voice_processing_consent=False)
     no_consent = await voice_interaction_agent(
-        {"request_context": {"audio_bytes": wav_bytes}, "current_preferences": {"voice_processing_enabled": False}},
+        {
+            "request_context": {"audio_bytes": wav_bytes},
+            "user_context": {"consent": {"voice_processing_consent": False}},
+            "current_preferences": {"voice_processing_consent": False},
+        },
         voice_service=service,
     )
     assert "errors" in no_consent
     assert no_consent["agent_results"]["voice_interaction"]["transcription"] == ""
 
+    # Missing consent defaults strictly to False
+    missing_consent = await voice_interaction_agent(
+        {"request_context": {"audio_bytes": wav_bytes}},
+        voice_service=service,
+    )
+    assert "errors" in missing_consent
+
     # Missing recording
     no_audio = await voice_interaction_agent(
-        {"current_preferences": {"voice_processing_enabled": True}},
+        {"user_context": {"consent": {"voice_processing_consent": True}}},
         voice_service=service,
     )
     assert "errors" in no_audio
 
-    # Authorised transcription
+    # Authorised transcription via canonical user_context["consent"]
     ok = await voice_interaction_agent(
         {
             "request_context": {"audio_bytes": wav_bytes},
-            "current_preferences": {"voice_processing_enabled": True},
+            "user_context": {"consent": {"voice_processing_consent": True}},
         },
         voice_service=service,
     )
@@ -145,19 +156,108 @@ def test_voice_api_auth_consent_and_validation() -> None:
     assert r_unauth.status_code == 401
 
     # 2. Authenticated without voice consent -> 403
-    app.dependency_overrides[voice_api.get_current_user] = lambda: {"id": "u1", "voice_processing_enabled": False}
+    app.dependency_overrides[voice_api.get_current_user] = lambda: {
+        "id": "u1",
+        "voice_processing_consent": False,
+    }
     r_no_consent = client.post("/api/v1/voice/transcribe", files={"file": ("clip.wav", wav_bytes, "audio/wav")})
     assert r_no_consent.status_code == 403
 
-    # 3. Authenticated with voice consent -> 200
-    app.dependency_overrides[voice_api.get_current_user] = lambda: {"id": "u1", "voice_processing_enabled": True}
+    # 3. Authenticated with missing consent -> 403 (never defaults to True)
+    app.dependency_overrides[voice_api.get_current_user] = lambda: {"id": "u1"}
+    r_missing = client.post("/api/v1/voice/transcribe", files={"file": ("clip.wav", wav_bytes, "audio/wav")})
+    assert r_missing.status_code == 403
+
+    # 4. Authenticated with voice_processing_consent -> 200
+    app.dependency_overrides[voice_api.get_current_user] = lambda: {
+        "id": "u1",
+        "voice_processing_consent": True,
+    }
     r_ok = client.post("/api/v1/voice/transcribe", files={"file": ("clip.wav", wav_bytes, "audio/wav")})
     assert r_ok.status_code == 200
     assert r_ok.json() == {"text": "My sleep was poor", "language": "en"}
 
-    # 4. Invalid format -> 400
+    # 5. Invalid format -> 400
     r_bad = client.post("/api/v1/voice/transcribe", files={"file": ("bad.wav", b"not-a-wav-file", "audio/wav")})
     assert r_bad.status_code == 400
+
+
+def test_voice_api_with_shared_auth_and_user_preference_db() -> None:
+    """Verify /api/v1/voice/transcribe with Heet's real JWT auth and UserPreference DB consent."""
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    from app.database.base import Base
+    from app.database.session import get_db
+    from app.main import create_app
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+        future=True,
+    )
+
+    @event.listens_for(engine, "connect")
+    def _enable_fks(dbapi_connection: Any, _record: Any) -> None:
+        cur = dbapi_connection.cursor()
+        cur.execute("PRAGMA foreign_keys=ON")
+        cur.close()
+
+    Base.metadata.create_all(bind=engine)
+    TestingSession = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
+
+    app = create_app()
+    service = VoiceTranscriptionService(model_instance=FakeWhisperModel("Shared auth test"))
+
+    def _override_db() -> Any:
+        db = TestingSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[voice_api.get_voice_service] = lambda: service
+
+    wav_bytes = build_synthetic_wav_bytes(duration_seconds=0.4)
+    try:
+        with TestClient(app) as client:
+            reg = client.post(
+                "/api/v1/auth/register",
+                json={"name": "Voice Tester", "email": "voice@example.com", "password": "StrongPassword123!"},
+            )
+            assert reg.status_code == 201
+            headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+            # Default voice_processing_consent is False -> 403
+            denied = client.post(
+                "/api/v1/voice/transcribe",
+                headers=headers,
+                files={"file": ("clip.wav", wav_bytes, "audio/wav")},
+            )
+            assert denied.status_code == 403
+
+            # Enable canonical voice_processing_consent -> 200
+            patch_res = client.patch(
+                "/api/v1/users/me",
+                headers=headers,
+                json={"voice_processing_consent": True},
+            )
+            assert patch_res.status_code == 200
+
+            allowed = client.post(
+                "/api/v1/voice/transcribe",
+                headers=headers,
+                files={"file": ("clip.wav", wav_bytes, "audio/wav")},
+            )
+            assert allowed.status_code == 200
+            assert allowed.json() == {"text": "Shared auth test", "language": "en"}
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
 
 
 def test_real_faster_whisper_tiny_or_base_on_synthetic_audio() -> None:

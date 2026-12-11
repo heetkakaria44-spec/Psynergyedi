@@ -103,7 +103,8 @@ async def test_emotional_support_agent_with_mocked_provider_and_rag() -> None:
             "risk_level": "low",
             "requires_support": False,
             "conversation_history": [{"role": "user", "content": "Hi"}],
-            "current_preferences": {"memory_enabled": True},
+            "user_context": {"consent": {"memory_enabled": True, "external_ai_consent": False}},
+            "current_preferences": {"memory_enabled": True, "external_ai_consent": False},
         },
         provider=provider,
         retrieval_fn=fake_rag,
@@ -113,8 +114,98 @@ async def test_emotional_support_agent_with_mocked_provider_and_rag() -> None:
     assert result["emotion"] == "stress"
     assert len(result["retrieved_documents"]) == 1
     assert len(result["response_sources"]) == 1
+    assert result["response_sources"][0]["excerpt"] is not None
+    assert result["response_sources"][0]["score"] == 0.88
     assert result["agent_results"]["emotional_support"]["fallback_used"] is False
     assert "deadlines" in result["final_response"].lower()
+
+
+@pytest.mark.asyncio
+async def test_emotional_support_agent_respects_user_context_external_consent() -> None:
+    called = False
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal called
+        called = True
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Hello"}}]})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    ext_provider = LLMProvider(
+        LLMConfig(
+            provider="openai",
+            model="gpt-4o-mini",
+            api_key="synthetic-key",
+            base_url="https://api.openai.com/v1",
+        ),
+        client=client,
+    )
+    blocked = await emotional_support_agent(
+        {
+            "message": "I am stressed today",
+            "risk_level": "low",
+            "user_context": {"consent": {"external_ai_consent": False, "memory_enabled": False}},
+        },
+        provider=ext_provider,
+        retrieval_fn=lambda _q: {"available": True, "results": [], "error": None},
+    )
+    await client.aclose()
+
+    assert called is False
+    assert blocked["agent_results"]["emotional_support"]["fallback_used"] is True
+    assert "unavailable" in blocked["final_response"].lower()
+
+
+def test_agent_registry_discovers_all_three_atharva_agents() -> None:
+    from app.orchestration.registry import AgentRegistry
+
+    status_map = AgentRegistry().get_status()
+    for agent_id in ("emotional_support", "intervention", "voice_interaction"):
+        assert status_map[agent_id]["available"] is True
+        assert status_map[agent_id]["test_double"] is False
+
+
+@pytest.mark.asyncio
+async def test_live_ollama_and_e2e_rag_generation() -> None:
+    """Real Ollama + PostgreSQL pgvector end-to-end RAG test (skips if Ollama unavailable)."""
+    import os
+
+    from app.orchestration.registry import AgentRegistry
+
+    provider = LLMProvider(LLMConfig.from_env())
+    avail = await provider.check_availability(timeout=2.0)
+    if not avail.get("available"):
+        pytest.skip(f"Ollama unavailable: {avail.get('reason')}")
+
+    # Ensure DB is configured and reachable before testing full DB-backed RAG
+    pg_url = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not pg_url:
+        try:
+            from app.database.session import check_database_connection
+
+            ok, err = check_database_connection()
+            if not ok:
+                pytest.skip(f"PostgreSQL unavailable: {err}")
+        except Exception as exc:  # noqa: BLE001
+            pytest.skip(f"PostgreSQL unavailable: {exc}")
+
+    exec_res, update = await AgentRegistry().invoke(
+        "emotional_support",
+        {
+            "user_id": "synthetic-e2e-user",
+            "message": "I feel stressed about upcoming exam deadlines and poor sleep.",
+            "risk_level": "low",
+            "requires_support": False,
+            "user_context": {"consent": {"memory_enabled": False, "external_ai_consent": False}},
+            "current_preferences": {"memory_enabled": False, "external_ai_consent": False},
+        },
+    )
+    assert exec_res.success is True
+    assert update is not None
+    assert update["agent_results"]["emotional_support"]["fallback_used"] is False
+    assert update["agent_results"]["emotional_support"]["provider"] == "ollama"
+    assert len(update["retrieved_documents"]) >= 1
+    assert len(update["response_sources"]) >= 1
+    assert len(update["final_response"].strip()) > 20
 
 
 @pytest.mark.asyncio

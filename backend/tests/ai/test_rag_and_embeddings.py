@@ -311,3 +311,55 @@ def test_real_sentence_transformer_embeddings_and_semantic_retrieval() -> None:
     assert len(exam_hits) >= 1
     assert exam_hits[0]["category"] in {"academic_stress", "stress"}
 
+
+def test_live_postgresql_rag_ingestion_and_retrieval() -> None:
+    """Real PostgreSQL + pgvector ingestion, idempotency, and cosine retrieval test."""
+    import os
+
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import sessionmaker
+
+    from app.ai.retrieval import retrieve_relevant_knowledge
+    from app.database.models import KnowledgeDocument, KnowledgeEmbedding
+
+    pg_url = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not pg_url or not pg_url.startswith("postgresql"):
+        pytest.skip("PostgreSQL live RAG test skipped (TEST_DATABASE_URL not set).")
+
+    service = EmbeddingService()
+    status = service.is_available(attempt_load=True)
+    if not status["available"]:
+        pytest.skip(f"Embedding model unavailable: {status['error']}")
+
+    engine = create_engine(pg_url, future=True)
+    Session = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
+    try:
+        with Session() as db:
+            db.execute(text("SELECT 1"))
+            r1 = ingest_knowledge_base(db=db, embedding_service=service)
+            assert r1.errors == []
+            assert r1.documents_processed >= 13
+
+            r2 = ingest_knowledge_base(db=db, embedding_service=service)
+            assert r2.errors == []
+            assert r2.documents_inserted == 0
+            assert r2.documents_unchanged >= 13
+
+            doc_count = db.query(KnowledgeDocument).count()
+            emb_count = db.query(KnowledgeEmbedding).count()
+            assert doc_count >= 13
+            assert emb_count >= 13
+
+            hits = retrieve_relevant_knowledge(
+                "I cannot sleep and wake up exhausted before exams",
+                db=db,
+                top_k=3,
+                similarity_threshold=0.2,
+                embedding_service=service,
+            )
+            assert len(hits) >= 1
+            assert hits[0]["similarity"] >= 0.2
+            assert hits[0]["excerpt"]
+    finally:
+        engine.dispose()
+
