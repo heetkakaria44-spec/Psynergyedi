@@ -44,6 +44,7 @@ def get_engine(database_url: str | None = None) -> Engine:
             kwargs["pool_pre_ping"] = True
             kwargs["pool_size"] = 5
             kwargs["max_overflow"] = 10
+            kwargs["connect_args"] = {"connect_timeout": 3}
         return create_engine(normalized, **kwargs)
 
     if _engine is None:
@@ -59,6 +60,7 @@ def get_engine(database_url: str | None = None) -> Engine:
             kwargs["pool_pre_ping"] = True
             kwargs["pool_size"] = 5
             kwargs["max_overflow"] = 10
+            kwargs["connect_args"] = {"connect_timeout": 3}
         _engine = create_engine(normalized, **kwargs)
         _session_factory = sessionmaker(
             bind=_engine,
