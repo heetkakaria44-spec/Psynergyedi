@@ -16,10 +16,10 @@ DEFAULT_WEIGHTS: dict[str, float] = {
     "recency": 0.10,
 }
 
-# Fallback catalogue shape used only when Atharva's catalogue is not injected/available
+# Fallback catalogue shape used only when Atharva's app.ai.interventions is unavailable
 DEFAULT_INTERVENTION_CANDIDATES: list[dict[str, Any]] = [
     {
-        "id": "breathing-box-4444",
+        "id": "breathing-paced",
         "title": "Box breathing exercise",
         "description": "A 4-4-4-4 paced breathing routine to help settle acute tension.",
         "category": "breathing",
@@ -35,7 +35,7 @@ DEFAULT_INTERVENTION_CANDIDATES: list[dict[str, Any]] = [
         "tags": ["anxiety", "overwhelmed", "restless", "stressed"],
     },
     {
-        "id": "mindfulness-body-scan",
+        "id": "relaxation-body-scan",
         "title": "Brief mindful body scan",
         "description": "Gently check in with physical tension from head to toe without judgment.",
         "category": "mindfulness",
@@ -43,7 +43,7 @@ DEFAULT_INTERVENTION_CANDIDATES: list[dict[str, Any]] = [
         "tags": ["tired", "stressed", "neutral", "calm"],
     },
     {
-        "id": "journaling-thought-reframe",
+        "id": "cbt-thought-reframing",
         "title": "CBT-inspired thought reflection",
         "description": "Write down a stressful thought, the evidence for and against it, and a balanced alternative.",
         "category": "cbt_reflection",
@@ -59,7 +59,7 @@ DEFAULT_INTERVENTION_CANDIDATES: list[dict[str, Any]] = [
         "tags": ["tired", "sleep", "exhausted", "fatigued"],
     },
     {
-        "id": "study-pomodoro-reset",
+        "id": "academic-study-reset",
         "title": "Study stress reset",
         "description": "Break an overwhelming academic task into one small 15-minute step.",
         "category": "study_stress",
@@ -67,6 +67,19 @@ DEFAULT_INTERVENTION_CANDIDATES: list[dict[str, Any]] = [
         "tags": ["academic", "workload", "stressed", "overwhelmed"],
     },
 ]
+
+
+def load_intervention_candidates() -> tuple[list[dict[str, Any]], bool]:
+    """Load Atharva's canonical intervention catalogue when integrated, else fallback."""
+    try:
+        from app.ai.interventions import get_intervention_catalogue  # type: ignore[import-not-found]
+
+        catalogue = get_intervention_catalogue()
+        if isinstance(catalogue, list):
+            return catalogue, True
+    except (ModuleNotFoundError, ImportError):
+        pass
+    return DEFAULT_INTERVENTION_CANDIDATES, False
 
 
 def _compute_context_relevance(
@@ -226,6 +239,7 @@ def rank_recommendations(
 
         enriched = {
             "id": str(item.get("id", "")),
+            "intervention_id": str(item.get("id", "")),
             "title": str(item.get("title", "Wellness activity")),
             "description": str(item.get("description", "")),
             "category": str(item.get("category", "general")),

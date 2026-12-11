@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.intelligence.recommendations import rank_recommendations
+from app.intelligence.recommendations import (
+    load_intervention_candidates,
+    rank_recommendations,
+)
 
 
 def build_personalisation_result(
@@ -35,10 +38,22 @@ def build_personalisation_result(
     if not isinstance(user_context, dict):
         user_context = {}
 
+    consent = user_context.get("consent") or {}
+    if not isinstance(consent, dict):
+        consent = {}
+
+    # Missing consent must never be interpreted as permission.
     memory_enabled = bool(
-        preferences.get("memory_enabled", user_context.get("memory_enabled", True))
+        consent.get(
+            "memory_enabled",
+            preferences.get("memory_enabled", user_context.get("memory_enabled", False)),
+        )
     )
-    preferred_categories = list(preferences.get("preferred_categories") or [])
+    preferred_categories = list(
+        preferences.get("preferred_interventions")
+        or preferences.get("preferred_categories")
+        or []
+    )
     wellness_goals = list(preferences.get("wellness_goals") or [])
 
     emotion = state.get("emotion")
@@ -84,8 +99,28 @@ def build_personalisation_result(
     else:
         limitations.append("Historical memory is disabled; only current-turn context and explicit preferences were used.")
 
+    resolved_candidates = candidates
+    if resolved_candidates is None:
+        agent_results = state.get("agent_results") or {}
+        intervention_res = agent_results.get("intervention") if isinstance(agent_results, dict) else None
+        selected = (
+            intervention_res.get("selected_interventions")
+            if isinstance(intervention_res, dict)
+            else None
+        )
+        if isinstance(selected, list) and selected:
+            resolved_candidates = selected
+            context_used.append("intervention_agent_selection")
+        else:
+            loaded_candidates, catalogue_integrated = load_intervention_candidates()
+            resolved_candidates = loaded_candidates
+            if not catalogue_integrated:
+                limitations.append(
+                    "Atharva intervention catalogue (app.ai.interventions) is not yet integrated; using fallback candidates."
+                )
+
     ranked = rank_recommendations(
-        candidates=candidates,
+        candidates=resolved_candidates,
         emotion=emotion if isinstance(emotion, str) else None,
         intent=intent if isinstance(intent, str) else None,
         preferred_categories=preferred_categories,
