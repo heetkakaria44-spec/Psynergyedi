@@ -1,0 +1,219 @@
+[
+  {
+    "id": "breathing-paced",
+    "title": "Comfortable Paced Breathing",
+    "description": "A gentle, unforced breathing exercise with a slightly longer exhale to help settle physical tension.",
+    "category": "breathing",
+    "duration_minutes": 4,
+    "steps": [
+      "Sit or lie down in a comfortable position, or keep your eyes gently open.",
+      "Take one natural breath in through your nose without forcing a deep inhale.",
+      "Breathe out slowly and softly through your mouth or nose for a count slightly longer than your inhale (for example, in for 4, out for 6).",
+      "Repeat at your own comfortable pace for 6 to 8 rounds, pausing or returning to normal breathing whenever you wish."
+    ],
+    "suitable_contexts": ["stress", "anxiety", "overwhelm", "anger", "frustration"],
+    "optional_cautions": [
+      "Keep the breath light and comfortable; never hold your breath to the point of dizziness.",
+      "You can stop or switch to a sensory grounding activity at any moment."
+    ],
+    "source": {
+      "name": "NHS - Breathing Exercises for Stress",
+      "url": "https://www.nhs.uk/mental-health/self-help/guides-tools-and-activities/breathing-exercises-for-stress/"
+    }
+  },
+  {
+    "id": "grounding-54321",
+    "title": "5-4-3-2-1 Sensory Grounding",
+    "description": "A present-moment sensory check-in to gently anchor attention when thoughts feel scattered or overwhelming.",
+    "category": "grounding",
+    "duration_minutes": 5,
+    "steps": [
+      "Pause where you are and notice both feet resting on the floor or your body supported by your chair.",
+      "Look around and quietly name 5 things you can see.",
+      "Notice 4 things you can physically feel right now (such as fabric, air temperature, or a desk surface).",
+      "Listen for 3 distinct sounds in your surroundings.",
+      "Notice 2 things you can smell (or two familiar scents nearby).",
+      "Notice 1 thing you can taste, or take one calm sip of water."
+    ],
+    "suitable_contexts": ["anxiety", "overwhelm", "stress", "anger"],
+    "optional_cautions": [
+      "If any single sense feels distracting or unhelpful, skip it and move to the next one."
+    ],
+    "source": {
+      "name": "World Health Organization - Doing What Matters in Times of Stress",
+      "url": "https://www.who.int/publications/i/item/9789240003927"
+    }
+  },
+  {
+    "id": "relaxation-body-scan",
+    "title": "Gentle Muscle Release & Body Check",
+    "description": "A brief head-to-toe awareness check to notice and soften everyday muscle tension without strenuous straining.",
+    "category": "relaxation",
+    "duration_minutes": 6,
+    "steps": [
+      "Rest your hands comfortably in your lap or at your sides.",
+      "Notice your forehead and jaw; let your jaw unclench slightly and soften the space between your eyebrows.",
+      "Notice your shoulders; gently lift them a little toward your ears for two seconds, then let them drop comfortably.",
+      "Unclench your hands and fingers, letting them rest open.",
+      "Take two unhurried breaths while noticing the weight of your legs and feet supported beneath you."
+    ],
+    "suitable_contexts": ["stress", "anxiety", "sleep", "overwhelm"],
+    "optional_cautions": [
+      "Skip tensing any muscle group where you have pain, soreness, or injury; use gentle awareness instead."
+    ],
+    "source": {
+      "name": "NIMH - Caring for Your Mental Health",
+      "url": "https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health"
+    }
+  },
+  {
+    "id": "journaling-guided-reflection",
+    "title": "Three-Prompt Reflective Journaling",
+    "description": "A structured, low-pressure writing pause to untangle heavy thoughts and identify one manageable need.",
+    "category": "journaling",
+    "duration_minutes": 8,
+    "steps": [
+      "Open a blank note or paper and set a soft 8-minute boundary so writing stays contained.",
+      "Prompt 1: Write 2-3 sentences on what feels heaviest or most draining right now.",
+      "Prompt 2: Note one small thing that stayed steady or went okay today.",
+      "Prompt 3: Write down one gentle thing that would help you feel 5% more supported over the next few hours.",
+      "Close your note when finished and take a brief stretch or sip of water."
+    ],
+    "suitable_contexts": ["sadness", "loneliness", "frustration", "stress", "neutral"],
+    "optional_cautions": [
+      "If writing begins to feel repetitive or upsetting, feel free to stop early and switch to a grounding exercise."
+    ],
+    "source": {
+      "name": "PSYNERGY AI Reviewed Wellness Guide",
+      "url": "https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health"
+    }
+  },
+  {
+    "id": "cbt-thought-reframing",
+    "title": "Balanced Thought Reframing Check",
+    "description": "A CBT-inspired reflection to examine an unhelpful automatic thought and test a fairer, balanced perspective.",
+    "category": "cbt",
+    "duration_minutes": 7,
+    "steps": [
+      "Write down one specific situation that triggered stress or self-criticism today.",
+      "Note the automatic thought that showed up (for example, 'I am failing at everything').",
+      "List any objective facts that support that thought, and any facts that do not fit the extreme conclusion.",
+      "Ask: 'If a close friend shared this exact thought, what realistic and kind response would I offer them?'",
+      "Write one balanced alternative statement that acknowledges both the difficulty and your realistic options."
+    ],
+    "suitable_contexts": ["anxiety", "frustration", "sadness", "stress", "academic_stress"],
+    "optional_cautions": [
+      "This is a general self-reflection tool, not professional psychotherapy. Balanced realism matters more than forced positivity."
+    ],
+    "source": {
+      "name": "NHS - Cognitive Behavioural Therapy Overview",
+      "url": "https://www.nhs.uk/mental-health/talking-therapies-medicine-treatments/talking-therapies-and-counselling/cognitive-behavioural-therapy-cbt/overview/"
+    }
+  },
+  {
+    "id": "mindfulness-present-anchor",
+    "title": "Two-Minute External Anchor Mindfulness",
+    "description": "A short mindfulness exercise anchored in external sounds and physical touch for steady present-moment focus.",
+    "category": "mindfulness",
+    "duration_minutes": 3,
+    "steps": [
+      "Choose one simple external anchor: either the hum of room sounds or the texture of an object in your hand.",
+      "Keep your attention lightly on that anchor for about one to two minutes.",
+      "Whenever your mind wanders to tasks or worries, simply note 'thinking' without frustration and gently return to the anchor.",
+      "End by looking around the room and deciding your next calm action."
+    ],
+    "suitable_contexts": ["anxiety", "stress", "overwhelm", "positive", "neutral"],
+    "optional_cautions": [
+      "Keeping eyes open and focusing on external sensations is often gentler if closed-eye stillness feels uncomfortable."
+    ],
+    "source": {
+      "name": "NHS - Mindfulness for Mental Wellbeing",
+      "url": "https://www.nhs.uk/mental-health/self-help/tips-and-support/mindfulness/"
+    }
+  },
+  {
+    "id": "academic-study-reset",
+    "title": "Single-Task Academic Stress Reset",
+    "description": "A structured 15-minute reset to break study overwhelm into one concrete, low-friction starting step.",
+    "category": "academic_stress",
+    "duration_minutes": 15,
+    "steps": [
+      "Clear your workspace of unrelated tabs for a few minutes and take two calm breaths.",
+      "Write down the top three academic tasks circling in your head, then pick only ONE to touch right now.",
+      "Shrink that task to a 10-minute starter piece (such as naming headings, reading two pages, or setting up one file).",
+      "Work on only that starter piece for 10 to 12 minutes, then take a 3-minute screen-free stretch break."
+    ],
+    "suitable_contexts": ["stress", "overwhelm", "frustration", "academic_stress"],
+    "optional_cautions": [
+      "Starting small counts as real progress; avoid turning the reset into a perfectionism checklist."
+    ],
+    "source": {
+      "name": "NIMH - Caring for Your Mental Health",
+      "url": "https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health"
+    }
+  },
+  {
+    "id": "sleep-wind-down",
+    "title": "Evening Wind-Down & Brain Dump",
+    "description": "A calming pre-sleep transition to offload tomorrow's reminders onto paper and cue rest.",
+    "category": "sleep",
+    "duration_minutes": 10,
+    "steps": [
+      "Dim bright overhead lights and place work or study devices out of immediate reach if possible.",
+      "Take 3 minutes to jot down any pending tasks or worries for tomorrow on paper so your memory can let go of holding them.",
+      "Drink a small glass of water and do two gentle shoulder and neck stretches.",
+      "Spend the remaining minutes with a quiet, non-stimulating activity such as light reading or calm audio."
+    ],
+    "suitable_contexts": ["sleep", "stress", "anxiety", "overwhelm"],
+    "optional_cautions": [
+      "If you do not feel sleepy after lying down for 20 minutes, step out briefly in dim light rather than forcing sleep."
+    ],
+    "source": {
+      "name": "CDC - About Sleep",
+      "url": "https://www.cdc.gov/sleep/about/index.html"
+    }
+  },
+  {
+    "id": "routine-daily-anchors",
+    "title": "Three-Anchor Daily Routine Check",
+    "description": "A light planning exercise to establish three realistic daily anchors for meals, movement, and rest.",
+    "category": "routine",
+    "duration_minutes": 5,
+    "steps": [
+      "Pick one steady anchor time for waking up or starting your morning tomorrow.",
+      "Choose one realistic 10-minute movement window (such as walking outside after lunch).",
+      "Set a clear 'stop and transition' cue for the evening to separate work from personal rest.",
+      "Keep the plan flexible—completing even one anchor tomorrow is a meaningful win."
+    ],
+    "suitable_contexts": ["sadness", "overwhelm", "neutral", "positive", "stress"],
+    "optional_cautions": [
+      "Avoid overloading your day; routines are meant to support you, not add pressure."
+    ],
+    "source": {
+      "name": "CDC - Living With Mental Health Habits",
+      "url": "https://www.cdc.gov/mental-health/living-with/index.html"
+    }
+  },
+  {
+    "id": "behavioural-activation-small-step",
+    "title": "Gentle Behavioural Activation Micro-Step",
+    "description": "A low-energy activity plan to reconnect with one small rewarding or social moment when motivation feels flat.",
+    "category": "behavioural_activation",
+    "duration_minutes": 10,
+    "steps": [
+      "Acknowledge your current energy level honestly without waiting for full motivation to arrive first.",
+      "Choose one tiny, doable action from three options: step outside for 5 minutes of daylight, message one trusted person hello, or make a warm drink.",
+      "Do only that small step at an unhurried pace.",
+      "Afterwards, briefly notice whether your mood or energy shifted even slightly—and treat the effort itself as worthwhile."
+    ],
+    "suitable_contexts": ["sadness", "loneliness", "frustration", "neutral"],
+    "optional_cautions": [
+      "Pick an option sized for today's energy; skip anything that feels overly demanding."
+    ],
+    "source": {
+      "name": "WHO - Doing What Matters in Times of Stress",
+      "url": "https://www.who.int/publications/i/item/9789240003927"
+    }
+  }
+]
+
