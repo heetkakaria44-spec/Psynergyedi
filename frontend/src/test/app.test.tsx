@@ -101,7 +101,7 @@ describe('PSYNERGY AI Frontend', () => {
         );
       }
       if (url.endsWith('/chat/sessions')) {
-        return new Response(JSON.stringify([]), {
+        return new Response(JSON.stringify({ sessions: [], total: 0 }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         });
@@ -116,6 +116,9 @@ describe('PSYNERGY AI Frontend', () => {
             agents_used: ['risk_detection', 'emotional_support'],
             safety: { level: 'low', requires_support: false },
             recommendations: [],
+            sources: [],
+            fallback_used: true,
+            persisted: false,
             timestamp: new Date().toISOString(),
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -152,10 +155,12 @@ describe('PSYNERGY AI Frontend', () => {
     await waitFor(() => {
       expect(screen.getByText(/I hear that exams have felt heavy this week\./i)).toBeInTheDocument();
     });
+    expect(screen.getByText(/Temporary conversation:/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /AI Processing Details/i }));
     expect(screen.getByText(/Risk Detection Agent/i)).toBeInTheDocument();
     expect(screen.getByText(/Emotional Support Agent/i)).toBeInTheDocument();
+    expect(screen.getByText(/Limited-support fallback/i)).toBeInTheDocument();
   });
 
   it('handles voice microphone permission failure gracefully on Chat page', async () => {
@@ -199,7 +204,7 @@ describe('PSYNERGY AI Frontend', () => {
           );
         }
         if (url.endsWith('/chat/sessions')) {
-          return new Response(JSON.stringify([]), {
+          return new Response(JSON.stringify({ sessions: [], total: 0 }), {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
           });

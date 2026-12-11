@@ -35,7 +35,9 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
     try {
       const loggedInUser = await login({ email: trimmedEmail, password });
-      if (loggedInUser.preferences && loggedInUser.preferences.onboarding_completed === false) {
+      const onboardingCompleted =
+        loggedInUser.onboarding_completed ?? loggedInUser.preferences?.onboarding_completed;
+      if (onboardingCompleted === false) {
         navigate('/onboarding', { replace: true });
       } else {
         navigate(redirectTo, { replace: true });

@@ -299,11 +299,11 @@ export const AnalyticsPage: React.FC = () => {
                     {behaviourData.insights.map((insight, idx) => (
                       <div key={insight.id || idx} className="rounded-xl bg-canvas p-4">
                         <span className="text-[11px] font-semibold uppercase text-teal-700">
-                          {insight.category || 'Pattern'}
+                          {insight.insight_type || insight.category || 'Pattern'}
                         </span>
                         <h3 className="mt-1 text-sm font-semibold text-navy-900">{insight.title}</h3>
                         <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                          {insight.summary}
+                          {insight.description || insight.summary}
                         </p>
                       </div>
                     ))}

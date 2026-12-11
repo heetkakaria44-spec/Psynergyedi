@@ -38,7 +38,9 @@ export const OnboardingPage: React.FC = () => {
   const [journalAnalysisEnabled, setJournalAnalysisEnabled] = useState(false);
   const [externalAiConsent, setExternalAiConsent] = useState(false);
   const [voiceProcessingConsent, setVoiceProcessingConsent] = useState(false);
-  const [checkinEnabled, setCheckinEnabled] = useState(true);
+  const [checkinEnabled, setCheckinEnabled] = useState(
+    Boolean(user?.preferences?.checkin_enabled),
+  );
   const [checkinCadence, setCheckinCadence] = useState<'daily' | 'weekly' | 'manual'>('daily');
 
   const [submitting, setSubmitting] = useState(false);

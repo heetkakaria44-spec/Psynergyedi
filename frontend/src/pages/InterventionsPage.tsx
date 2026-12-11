@@ -264,7 +264,7 @@ export const InterventionsPage: React.FC = () => {
                           </span>
                           <span className="inline-flex items-center gap-1 text-slate-500">
                             <Clock className="h-3.5 w-3.5" />
-                            {rec.duration_minutes} min
+                            {rec.duration_minutes ? `${rec.duration_minutes} min` : 'Self-paced'}
                           </span>
                         </div>
                         <h3 className="mt-2 text-sm font-bold text-navy-900">{rec.title}</h3>

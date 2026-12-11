@@ -2,6 +2,10 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
+  onboarding_completed?: boolean;
   preferences?: UserPreference;
 }
 
@@ -52,6 +56,8 @@ export interface LoginPayload {
 export interface SafetyInfo {
   level: string;
   requires_support: boolean;
+  recommended_route?: string;
+  signals?: string[];
   resources?: Array<{
     title?: string;
     name?: string;
@@ -63,22 +69,40 @@ export interface SafetyInfo {
 }
 
 export interface SourceReference {
+  document_id?: string | null;
   title?: string;
   source?: string;
-  category?: string;
+  source_url?: string | null;
+  category?: string | null;
+  excerpt?: string | null;
   snippet?: string;
+  score?: number | null;
 }
 
 export interface ChatMessage {
   id: string;
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'system';
   content: string;
   emotion?: string | null;
   agents_used?: string[];
   safety?: SafetyInfo;
   recommendations?: Recommendation[];
   sources?: SourceReference[];
+  fallback_used?: boolean;
+  persisted?: boolean;
   timestamp: string;
+}
+
+export interface SessionMessageItem {
+  id: string;
+  session_id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  emotion?: string | null;
+  agents_used?: string[];
+  safety_level?: string | null;
+  source_metadata?: Record<string, unknown>;
+  created_at: string;
 }
 
 export interface ChatSession {
@@ -86,7 +110,21 @@ export interface ChatSession {
   title?: string | null;
   created_at: string;
   updated_at?: string;
+  message_count?: number;
   messages?: ChatMessage[];
+}
+
+export interface SessionListResponse {
+  sessions: ChatSession[];
+  total: number;
+}
+
+export interface SessionDetailResponse {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: SessionMessageItem[];
 }
 
 export interface ChatResponse {
@@ -98,6 +136,9 @@ export interface ChatResponse {
   safety: SafetyInfo;
   recommendations: Recommendation[];
   sources?: SourceReference[];
+  fallback_used?: boolean;
+  persisted?: boolean;
+  service_status?: Record<string, unknown>;
   timestamp: string;
 }
 
@@ -195,9 +236,12 @@ export interface AssessmentResult {
 
 export interface BehaviouralInsight {
   id?: string;
+  insight_type?: string;
   category?: string;
   title: string;
-  summary: string;
+  description?: string;
+  summary?: string;
+  supporting_data?: Record<string, unknown>;
   created_at?: string | null;
 }
 
@@ -237,10 +281,11 @@ export interface WeeklySummaryResponse {
 
 export interface Recommendation {
   id: string;
+  intervention_id?: string | null;
   title: string;
   description: string;
   category: string;
-  duration_minutes: number;
+  duration_minutes?: number | null;
   reason?: string;
   helpful?: boolean | null;
 }

@@ -34,6 +34,7 @@ export const ChatPage: React.FC = () => {
 
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSessionPersisted, setActiveSessionPersisted] = useState<boolean>(true);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -101,6 +102,7 @@ export const ChatPage: React.FC = () => {
 
   const handleSelectSession = async (sessionId: string) => {
     setActiveSessionId(sessionId);
+    setActiveSessionPersisted(true);
     setLoadingMessages(true);
     setError(null);
     try {
@@ -115,6 +117,7 @@ export const ChatPage: React.FC = () => {
 
   const handleNewConversation = () => {
     setActiveSessionId(null);
+    setActiveSessionPersisted(true);
     setMessages([]);
     setError(null);
     setLastFailedMessage(null);
@@ -151,7 +154,9 @@ export const ChatPage: React.FC = () => {
 
     try {
       const reply = await chatService.sendMessage(trimmed, activeSessionId);
-      setActiveSessionId(reply.session_id);
+      const isPersisted = reply.persisted !== false;
+      setActiveSessionPersisted(isPersisted);
+      setActiveSessionId(isPersisted ? reply.session_id : null);
 
       const assistantMsg: ChatMessage = {
         id: reply.message_id,
@@ -162,10 +167,14 @@ export const ChatPage: React.FC = () => {
         safety: reply.safety,
         recommendations: reply.recommendations || [],
         sources: reply.sources || [],
+        fallback_used: Boolean(reply.fallback_used),
+        persisted: isPersisted,
         timestamp: reply.timestamp || new Date().toISOString(),
       };
       setMessages((prev) => [...prev, assistantMsg]);
-      loadSessions();
+      if (isPersisted) {
+        loadSessions();
+      }
     } catch (err) {
       setLastFailedMessage(trimmed);
       setError(
@@ -297,6 +306,13 @@ export const ChatPage: React.FC = () => {
 
         {/* Chat Thread & Input */}
         <section className="wellness-card flex min-h-[560px] flex-col p-0 lg:col-span-8 xl:col-span-9">
+          {!activeSessionPersisted && (
+            <div className="border-b border-lavender-200 bg-lavender-50 px-5 py-2.5 text-xs text-navy-800">
+              <span className="font-semibold">Temporary conversation:</span> Conversation memory is
+              currently disabled in your privacy settings, so this exchange is visible only in this
+              session and will not be saved to history.
+            </div>
+          )}
           <div className="flex-1 space-y-4 overflow-y-auto p-5">
             {loadingMessages ? (
               <div className="flex h-full items-center justify-center py-12 text-sm text-slate-500">
@@ -422,7 +438,14 @@ export const ChatPage: React.FC = () => {
 
                         {detailsOpen && (
                           <div className="mt-2 space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-xs">
-                            <p className="font-semibold text-navy-800">Executed Agents</p>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="font-semibold text-navy-800">Executed Agents</p>
+                              {msg.fallback_used && (
+                                <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200">
+                                  Limited-support fallback
+                                </span>
+                              )}
+                            </div>
                             <ul className="space-y-1">
                               {msg.agents_used.map((agentId) => {
                                 const meta = getAgentMetadata(agentId);

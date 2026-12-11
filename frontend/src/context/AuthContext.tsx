@@ -81,8 +81,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await authService.register(payload);
       setAccessToken(res.access_token);
-      setUser(res.user);
-      return res.user;
+      try {
+        const me = await authService.getMe();
+        setUser(me);
+        return me;
+      } catch {
+        setUser(res.user);
+        return res.user;
+      }
     } finally {
       setIsLoading(false);
     }

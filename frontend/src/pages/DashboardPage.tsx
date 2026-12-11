@@ -326,11 +326,11 @@ export const DashboardPage: React.FC = () => {
                       className="rounded-xl border border-slate-200/80 bg-canvas p-4"
                     >
                       <span className="inline-block rounded-md bg-lavender-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-lavender-600">
-                        {insight.category || 'Insight'}
+                        {insight.insight_type || insight.category || 'Insight'}
                       </span>
                       <h3 className="mt-2 text-sm font-semibold text-navy-900">{insight.title}</h3>
                       <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                        {insight.summary}
+                        {insight.description || insight.summary}
                       </p>
                     </div>
                   ))}
@@ -370,7 +370,8 @@ export const DashboardPage: React.FC = () => {
                     >
                       <div>
                         <span className="text-[11px] font-semibold uppercase tracking-wide text-teal-700">
-                          {rec.category} • {rec.duration_minutes} min
+                          {rec.category}
+                          {rec.duration_minutes ? ` • ${rec.duration_minutes} min` : ''}
                         </span>
                         <h3 className="mt-1 text-sm font-semibold text-navy-900">{rec.title}</h3>
                         <p className="mt-1 text-xs text-slate-600">{rec.description}</p>
