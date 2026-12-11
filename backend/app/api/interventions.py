@@ -10,31 +10,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.ai.interventions import get_intervention_by_id, get_intervention_catalogue
-
-try:
-    from app.core.security import get_current_user
-except ImportError:  # pragma: no cover - active only before Heet merges app.core
-    def get_current_user() -> Any:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication service is not yet configured.",
-        )
-
-
-try:
-    from app.database.session import get_db
-except ImportError:  # pragma: no cover - active only before Heet merges app.database
-    def get_db() -> Any:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Database session is not yet configured.",
-        )
-
-
-try:
-    from app.database.models import InterventionRecord
-except ImportError:  # pragma: no cover - active only before Heet merges app.database
-    InterventionRecord = None  # type: ignore[assignment]
+from app.core.security import get_current_user
+from app.database.models import InterventionRecord
+from app.database.session import get_db
 
 
 router = APIRouter(

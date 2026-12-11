@@ -84,7 +84,9 @@ def search_embedded_records(
                 "source_url": str(rec.get("source_url", "")),
                 "category": rec_cat,
                 "chunk_text": str(rec.get("chunk_text", "")),
+                "excerpt": str(rec.get("chunk_text", ""))[:320],
                 "similarity": round(sim, 4),
+                "score": round(sim, 4),
             }
         )
 
@@ -135,10 +137,12 @@ def _retrieve_from_postgres(
                 "document_id": str(row.document_id),
                 "title": str(row.title),
                 "source": str(row.source),
-                "source_url": str(row.source_url),
+                "source_url": str(row.source_url or ""),
                 "category": str(row.category),
                 "chunk_text": str(row.chunk_text),
+                "excerpt": str(row.chunk_text)[:320],
                 "similarity": round(sim, 4),
+                "score": round(sim, 4),
             }
         )
         if len(results) >= top_k:
@@ -180,14 +184,13 @@ def retrieve_knowledge_with_status(
             "error": f"Embedding model unavailable: {exc}",
         }
 
-    managed_gen = None
+    owns_session = db is None
     session = db
     if session is None:
         try:
-            from app.database.session import get_db
+            from app.database.session import SessionLocal
 
-            managed_gen = get_db()
-            session = next(managed_gen)
+            session = SessionLocal()
         except Exception as exc:  # noqa: BLE001
             return {
                 "results": [],
@@ -212,9 +215,9 @@ def retrieve_knowledge_with_status(
             "error": f"Vector retrieval failed: {exc}",
         }
     finally:
-        if managed_gen is not None:
+        if owns_session and session is not None:
             try:
-                next(managed_gen, None)
+                session.close()
             except Exception:  # noqa: BLE001
                 pass
 

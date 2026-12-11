@@ -78,17 +78,15 @@ def _import_database_models() -> tuple[Any, Any]:
 
 
 def _open_db_session() -> Any:
-    """Open a synchronous SQLAlchemy session via Heet's canonical get_db dependency."""
+    """Open a scoped synchronous SQLAlchemy session via Heet's canonical SessionLocal."""
     try:
-        from app.database.session import get_db
+        from app.database.session import SessionLocal
     except ImportError as exc:
         raise RuntimeError(
-            "Shared database session (app.database.session.get_db) is not yet available."
+            "Shared database session (app.database.session.SessionLocal) is not yet available."
         ) from exc
 
-    gen = get_db()
-    session = next(gen)
-    return session, gen
+    return SessionLocal()
 
 
 def ingest_knowledge_base(
@@ -116,11 +114,11 @@ def ingest_knowledge_base(
         report.errors.append(str(exc))
         return report
 
-    managed_gen = None
+    owns_session = db is None
     session = db
     if session is None:
         try:
-            session, managed_gen = _open_db_session()
+            session = _open_db_session()
         except Exception as exc:  # noqa: BLE001
             report.errors.append(f"Database session error: {exc}")
             return report
@@ -135,11 +133,20 @@ def ingest_knowledge_base(
             doc_meta["content_sha256"] = doc_hash
 
             try:
-                existing = (
-                    session.query(KnowledgeDocument)
-                    .filter(KnowledgeDocument.id == doc_uuid)
-                    .first()
-                )
+                existing = None
+                if hasattr(KnowledgeDocument, "external_id"):
+                    existing = (
+                        session.query(KnowledgeDocument)
+                        .filter(KnowledgeDocument.external_id == doc["id"])
+                        .first()
+                    )
+                if existing is None:
+                    existing = (
+                        session.query(KnowledgeDocument)
+                        .filter(KnowledgeDocument.id == doc_uuid)
+                        .first()
+                    )
+                target_doc_id = existing.id if existing is not None else doc_uuid
                 existing_hash = None
                 if existing is not None and isinstance(existing.document_metadata, dict):
                     existing_hash = existing.document_metadata.get("content_sha256")
@@ -147,7 +154,7 @@ def ingest_knowledge_base(
                 if existing is not None and existing_hash == doc_hash and not force_reindex:
                     existing_chunks = (
                         session.query(KnowledgeEmbedding)
-                        .filter(KnowledgeEmbedding.document_id == doc_uuid)
+                        .filter(KnowledgeEmbedding.document_id == target_doc_id)
                         .count()
                     )
                     if existing_chunks > 0:
@@ -175,20 +182,25 @@ def ingest_knowledge_base(
 
                 now = datetime.now(timezone.utc)
                 if existing is None:
-                    db_doc = KnowledgeDocument(
-                        id=doc_uuid,
-                        title=doc["title"],
-                        source=doc["source"],
-                        source_url=doc["source_url"],
-                        category=doc["category"],
-                        content=doc["content"],
-                        document_metadata=doc_meta,
-                        created_at=now,
-                    )
+                    doc_kwargs: dict[str, Any] = {
+                        "id": doc_uuid,
+                        "title": doc["title"],
+                        "source": doc["source"],
+                        "source_url": doc["source_url"],
+                        "category": doc["category"],
+                        "content": doc["content"],
+                        "document_metadata": doc_meta,
+                        "created_at": now,
+                    }
+                    if hasattr(KnowledgeDocument, "external_id"):
+                        doc_kwargs["external_id"] = doc["id"]
+                    db_doc = KnowledgeDocument(**doc_kwargs)
                     session.add(db_doc)
                     session.flush()
                     report.documents_inserted += 1
                 else:
+                    if hasattr(existing, "external_id") and not existing.external_id:
+                        existing.external_id = doc["id"]
                     existing.title = doc["title"]
                     existing.source = doc["source"]
                     existing.source_url = doc["source_url"]
@@ -196,7 +208,7 @@ def ingest_knowledge_base(
                     existing.content = doc["content"]
                     existing.document_metadata = doc_meta
                     session.query(KnowledgeEmbedding).filter(
-                        KnowledgeEmbedding.document_id == doc_uuid
+                        KnowledgeEmbedding.document_id == target_doc_id
                     ).delete(synchronize_session=False)
                     session.flush()
                     report.documents_updated += 1
@@ -204,7 +216,7 @@ def ingest_knowledge_base(
                 for chunk, vector in zip(chunks, vectors, strict=True):
                     emb_row = KnowledgeEmbedding(
                         id=uuid.uuid4(),
-                        document_id=doc_uuid,
+                        document_id=target_doc_id,
                         chunk_text=chunk["chunk_text"],
                         embedding=vector,
                         chunk_index=chunk["chunk_index"],
@@ -219,9 +231,9 @@ def ingest_knowledge_base(
                 session.rollback()
                 report.errors.append(f"Failed ingesting '{doc['id']}': {exc}")
     finally:
-        if managed_gen is not None:
+        if owns_session and session is not None:
             try:
-                next(managed_gen, None)
+                session.close()
             except Exception:  # noqa: BLE001
                 pass
 
